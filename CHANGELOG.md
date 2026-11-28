@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to `dream_migrate` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- `dream_migrate/database`: the `Database(connection)` record that a
+  database module fills, with its row and step types.
+- `dream_migrate/report`: `Report`, `Ran`, `Action` and `Outcome`, what a
+  run did.
+- The plan of up: pending migrations in order, out-of-order refusal unless
+  allowed, a refusal for a changed applied file, a block by a failed
+  migration until it is repaired, a refusal for an applied migration whose
+  file is missing, the running rows of a crashed run, and
+  new or changed repeatable files. The down lock follows the latest lock or
+  unlock row.
+- Errors with no file: `DatabaseStepFailed` for each step of a run, and
+  `MigrationNotRecorded` for SQL that was applied but not recorded.
+- `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`.
+  `MigrateError` keeps the path of the file or folder and the exact
+  reason. `Reason` groups the reasons by family: `FileFault`,
+  `FolderFault`, `PlanFault` and `DatabaseFault`. `migration_path` and
+  `line_number` read them.
+- `MigrationFailed` with `DatabaseFailure`: what the database said about a
+  migration that it refused. `database_failure` reads it, and `split_hint`
+  tells to split a no-transaction file that fails with SQLSTATE 25001.
+- Reading a migration folder: migration files in timestamp order, the
+  `repeatable` folder in number order, and the lowercase sha256 of each
+  file. A broken file is refused with its path and line.
+- `dream_migrate/settings`: `settings()` and its pipe setters `folder`,
+  `lock_timeout_milliseconds`, `statement_timeout_milliseconds`,
+  `allow_out_of_order`, `accept_changed_files`, `allow_locked_down`,
+  `lock_down` and `allow_missing_down`.
