@@ -55,8 +55,12 @@ pub type Migration {
     path: String,
     /// The timestamp of the file name, read as UTC.
     created_at: Timestamp,
-    /// The name after the timestamp, without `.sql`.
+    /// The name after the timestamp, without `.sql`, for example
+    /// `create_widgets`.
     name: String,
+    /// The file name without `.sql`, for example
+    /// `20260101090000-create_widgets`. The history names a migration so.
+    name_with_timestamp: String,
     /// The sha256 of the whole file, in lowercase hex.
     sha256: String,
     /// The SQL that applies the migration.
@@ -214,6 +218,7 @@ fn read_migration(
     path:,
     created_at:,
     name:,
+    name_with_timestamp: drop_end(entry.name, 4),
     sha256:,
     up: file.up,
     down:,

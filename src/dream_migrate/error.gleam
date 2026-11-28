@@ -151,6 +151,9 @@ pub type Reason {
   BlockedByFailedRun(history_id: Int, migration: String)
   /// The file of an applied migration changed after it was applied.
   ChangedAfterApplied(applied_sha256: String, file_sha256: String)
+  /// A migration is applied, but its file is not in the migration folder.
+  /// The path of the error is the path that the file should have.
+  AppliedFileMissing(migration: String, folder: String)
   /// A pending migration is older than the newest applied migration.
   /// `newest_applied` is the name of that migration.
   OutOfOrder(newest_applied: String)
@@ -239,6 +242,7 @@ fn reason_line(error: MigrateError) -> Option(Int) {
     | DatabaseStepFailed(..)
     | BlockedByFailedRun(..)
     | ChangedAfterApplied(..)
+    | AppliedFileMissing(..)
     | OutOfOrder(..) -> None
   }
 }

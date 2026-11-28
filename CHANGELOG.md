@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `dream_migrate/database`: the `Database(connection)` record that a
-  database module fills, with its row, step and report types.
+  database module fills, with its row and step types.
+- `dream_migrate/report`: `Report`, `Ran`, `Action` and `Outcome`, what a
+  run did.
 - The plan of up: pending migrations in order, out-of-order refusal unless
   allowed, a refusal for a changed applied file, a block by a failed
-  migration until it is repaired, the running rows of a crashed run, and
+  migration until it is repaired, a refusal for an applied migration whose
+  file is missing, the running rows of a crashed run, and
   new or changed repeatable files. The down lock follows the latest lock or
   unlock row.
 - Errors with no file: `DatabaseStepFailed` for each step of a run, and

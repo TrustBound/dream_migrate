@@ -2,7 +2,7 @@
 //// its file and its line.
 
 import dream_migrate/database.{
-  AppliedMigration, ConnectFailed, Failed, HistoryRow, LockTimedOut,
+  AppliedMigration, ConnectFailed, HistoryRow, LockTimedOut,
 }
 import dream_migrate/error.{
   Connecting, DatabaseFailure, InTransaction, NoTransaction, ReadingApplied,
@@ -13,6 +13,7 @@ import dream_migrate/error/messages.{
 }
 import dream_migrate/folder.{Folder, read_folder}
 import dream_migrate/plan.{plan_up}
+import dream_migrate/report.{Failed}
 import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_none, be_some, or_fail_with, should,
@@ -273,6 +274,50 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a run that the history or the database stops", [
+      it("calls a missing file of an applied migration a conflict", fn() {
+        // Arrange
+        let applied = [applied_row(create_widgets())]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(migrations: [add_widget_color()], repeatables: []),
+            applied,
+            [],
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("conflict")
+        |> or_fail_with("Expected a conflict")
+      }),
+      it("says where the missing file of an applied migration belongs", fn() {
+        // Arrange
+        let applied = [applied_row(create_widgets())]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(migrations: [add_widget_color()], repeatables: []),
+            applied,
+            [],
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> be_equal(
+          "priv/migrations/20260101090000-create_widgets.sql: 20260101090000-create_widgets was applied, but its file is missing from priv/migrations. Restore it from git",
+        )
+        |> or_fail_with("Expected the missing file message")
+      }),
       it("calls a run blocked by a failed migration a conflict", fn() {
         // Arrange
         let history = [

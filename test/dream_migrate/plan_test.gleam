@@ -1,14 +1,15 @@
 //// Tests for the plan of a run: what it applies and what it refuses.
 
-import dream_migrate/database.{
-  AppliedMigration, Failed, HistoryRow, LockDown, Repair, RolledBack, Running,
-  UnlockDown,
-}
+import dream_migrate/database.{AppliedMigration, HistoryRow}
 import dream_migrate/error.{
-  BlockedByFailedRun, ChangedAfterApplied, MigrateError, OutOfOrder,
+  AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied, MigrateError,
+  OutOfOrder,
 }
 import dream_migrate/folder.{Folder, Repeatable}
 import dream_migrate/plan.{UpPlan, is_down_locked, plan_up}
+import dream_migrate/report.{
+  Failed, LockDown, Repair, RolledBack, Running, UnlockDown,
+}
 import dream_migrate/settings.{allow_out_of_order, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_false, be_ok, be_true, or_fail_with, should,
@@ -202,6 +203,34 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected the changed file with both hashes")
       }),
+    ]),
+    group("missing files", [
+      it(
+        "refuses to run when the file of an applied migration is missing",
+        fn() {
+          // Arrange
+          let folder = Folder(migrations: [add_widget_color()], repeatables: [])
+          let applied = [applied_row(create_widgets())]
+          let history = [history_row()]
+
+          // Act
+          let up_plan = plan_up(folder, applied, history, settings())
+
+          // Assert
+          up_plan
+          |> should
+          |> be_error()
+          |> extract_cause()
+          |> be_equal(MigrateError(
+            path: Some("priv/migrations/20260101090000-create_widgets.sql"),
+            reason: AppliedFileMissing(
+              migration: "20260101090000-create_widgets",
+              folder: "priv/migrations",
+            ),
+          ))
+          |> or_fail_with("Expected the missing create_widgets file")
+        },
+      ),
     ]),
     group("failed migrations", [
       it("refuses to run while a failed migration is not repaired", fn() {

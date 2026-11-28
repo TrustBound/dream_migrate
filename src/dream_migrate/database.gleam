@@ -7,6 +7,7 @@
 
 import dream_errors.{type Error}
 import dream_migrate/error.{type DatabaseFailure, type MigrateError}
+import dream_migrate/report.{type Action, type Outcome, type Report}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
@@ -84,23 +85,6 @@ pub type AppliedMigration {
   )
 }
 
-/// What a history row records.
-pub type Action {
-  Up
-  Down
-  Repair
-  LockDown
-  UnlockDown
-}
-
-/// How a history row ended.
-pub type Outcome {
-  Running
-  Applied
-  RolledBack
-  Failed
-}
-
 /// A row of `_migration_history`.
 pub type HistoryRow {
   HistoryRow(
@@ -147,14 +131,4 @@ pub type RunEnd {
     failure: Option(DatabaseFailure),
     settled_by_next_run: Bool,
   )
-}
-
-/// What a run did, in order.
-pub type Report {
-  Report(ran: List(Ran))
-}
-
-/// One migration or repeatable file that a run ran.
-pub type Ran {
-  Ran(migration: String, action: Action, outcome: Outcome)
 }

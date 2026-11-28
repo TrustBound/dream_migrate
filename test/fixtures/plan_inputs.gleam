@@ -3,13 +3,13 @@
 //// that it needs with a record update.
 
 import dream_migrate/database.{
-  type AppliedMigration, type HistoryRow, Applied, AppliedMigration, HistoryRow,
-  Up,
+  type AppliedMigration, type HistoryRow, AppliedMigration, HistoryRow,
 }
 import dream_migrate/error.{InTransaction}
 import dream_migrate/folder.{
   type Migration, type Repeatable, Migration, Repeatable,
 }
+import dream_migrate/report.{Applied, Up}
 import gleam/option.{None, Some}
 import gleam/time/timestamp.{type Timestamp, from_unix_seconds}
 
@@ -34,6 +34,7 @@ pub fn create_widgets() -> Migration {
     path: "priv/migrations/20260101090000-create_widgets.sql",
     created_at: day_one(),
     name: "create_widgets",
+    name_with_timestamp: "20260101090000-create_widgets",
     sha256: "1111111111111111111111111111111111111111111111111111111111111111",
     up: "CREATE TABLE widgets (id bigint);",
     down: Some("DROP TABLE widgets;"),
@@ -47,6 +48,7 @@ pub fn add_widget_color() -> Migration {
     path: "priv/migrations/20260102090000-add_widget_color.sql",
     created_at: day_two(),
     name: "add_widget_color",
+    name_with_timestamp: "20260102090000-add_widget_color",
     sha256: "2222222222222222222222222222222222222222222222222222222222222222",
     up: "ALTER TABLE widgets ADD COLUMN color text;",
     down: Some("ALTER TABLE widgets DROP COLUMN color;"),

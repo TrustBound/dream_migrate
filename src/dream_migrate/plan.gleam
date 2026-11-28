@@ -4,21 +4,26 @@
 
 import dream_errors.{type Error}
 import dream_migrate/database.{
-  type AppliedMigration, type HistoryRow, Applied, Down, Failed, HistoryRow,
-  LockDown, Repair, Running, UnlockDown, Up,
+  type AppliedMigration, type HistoryRow, HistoryRow,
 }
 import dream_migrate/error.{
-  type MigrateError, BlockedByFailedRun, ChangedAfterApplied, MigrateError,
-  OutOfOrder,
+  type MigrateError, AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied,
+  MigrateError, OutOfOrder,
 }
 import dream_migrate/error/messages.{migrate_error_to_error}
 import dream_migrate/folder.{type Folder, type Migration, type Repeatable}
+import dream_migrate/report.{
+  Applied, Down, Failed, LockDown, Repair, Running, UnlockDown, Up,
+}
 import dream_migrate/settings.{type Settings}
-import gleam/list.{any, filter, find, last, max, try_each}
+import gleam/int.{to_string}
+import gleam/list.{any, filter, find, last, map, max, try_each}
 import gleam/option.{None, Some}
 import gleam/order.{type Order, Lt}
 import gleam/result.{map_error, try}
-import gleam/time/timestamp.{type Timestamp, compare}
+import gleam/string.{concat, pad_start}
+import gleam/time/calendar.{month_to_int, utc_offset}
+import gleam/time/timestamp.{type Timestamp, compare, to_calendar}
 
 /// What a run of up applies.
 pub type UpPlan {
@@ -57,6 +62,9 @@ fn checked_plan_up(
 ) -> Result(UpPlan, MigrateError) {
   use Nil <- try(refuse_blocking_failure(history))
   use Nil <- try(try_each(folder.migrations, check_hash(_, applied)))
+  use Nil <- try(
+    try_each(applied, check_file_present(_, folder.migrations, settings.folder)),
+  )
   let pending = filter(folder.migrations, is_pending(_, applied))
   use out_of_order <- try(check_order(pending, applied, settings))
   Ok(UpPlan(
@@ -119,6 +127,48 @@ fn check_hash(
       ))
     _ -> Ok(Nil)
   }
+}
+
+fn check_file_present(
+  row: AppliedMigration,
+  migrations: List(Migration),
+  folder: String,
+) -> Result(Nil, MigrateError) {
+  case any(migrations, is_file_of(_, row)) {
+    True -> Ok(Nil)
+    False -> Error(file_missing(row, folder))
+  }
+}
+
+fn is_file_of(migration: Migration, row: AppliedMigration) -> Bool {
+  migration.created_at == row.created_at
+}
+
+fn file_missing(row: AppliedMigration, folder: String) -> MigrateError {
+  let name_with_timestamp = timestamp_digits(row.created_at) <> "-" <> row.name
+  MigrateError(
+    path: Some(folder <> "/" <> name_with_timestamp <> ".sql"),
+    reason: AppliedFileMissing(migration: name_with_timestamp, folder:),
+  )
+}
+
+/// `YYYYMMDDHHMMSS` of a timestamp, in UTC, as in a file name.
+fn timestamp_digits(created_at: Timestamp) -> String {
+  let #(date, time) = to_calendar(created_at, utc_offset)
+  [
+    #(date.year, 4),
+    #(month_to_int(date.month), 2),
+    #(date.day, 2),
+    #(time.hours, 2),
+    #(time.minutes, 2),
+    #(time.seconds, 2),
+  ]
+  |> map(padded_digits)
+  |> concat
+}
+
+fn padded_digits(part: #(Int, Int)) -> String {
+  pad_start(to_string(part.0), part.1, "0")
 }
 
 fn has_created_at(row: AppliedMigration, created_at: Timestamp) -> Bool {

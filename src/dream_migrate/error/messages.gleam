@@ -6,14 +6,14 @@ import dream_migrate/database.{
 }
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseStep, type MigrateError, type Reason,
-  BadMigrationName, BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied,
-  Connecting, DatabaseStepFailed, DownSectionInRepeatable, EmptyDownSection,
-  EmptyUpSection, FileNotRead, FileNotText, FolderNotRead, MarkerOutOfPlace,
-  MigrateError, MigrationFailed, MigrationNotRecorded, MissingDownSection,
-  MissingEndMarker, MissingUpMarker, OutOfOrder, ReadingApplied, ReadingHistory,
-  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp, TakingLock,
-  TextAfterEndMarker, UnexpectedFolder, UnknownMarker, UpgradingTables,
-  WritingHistory,
+  AppliedFileMissing, BadMigrationName, BadRepeatableName, BlockedByFailedRun,
+  ChangedAfterApplied, Connecting, DatabaseStepFailed, DownSectionInRepeatable,
+  EmptyDownSection, EmptyUpSection, FileNotRead, FileNotText, FolderNotRead,
+  MarkerOutOfPlace, MigrateError, MigrationFailed, MigrationNotRecorded,
+  MissingDownSection, MissingEndMarker, MissingUpMarker, OutOfOrder,
+  ReadingApplied, ReadingHistory, RepeatableWithoutTransaction,
+  SameRepeatableNumber, SameTimestamp, TakingLock, TextAfterEndMarker,
+  UnexpectedFolder, UnknownMarker, UpgradingTables, WritingHistory,
 }
 import gleam/int.{to_string}
 import gleam/option.{type Option, None, Some}
@@ -25,7 +25,8 @@ pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
   case error.reason {
     DatabaseStepFailed(step: Connecting, ..) -> Unavailable(message, error)
     DatabaseStepFailed(step: TakingLock, ..) -> Timeout(message, error)
-    BlockedByFailedRun(..) | ChangedAfterApplied(..) -> Conflict(message, error)
+    BlockedByFailedRun(..) | ChangedAfterApplied(..) | AppliedFileMissing(..) ->
+      Conflict(message, error)
     FolderNotRead(..)
     | FileNotRead(..)
     | MigrationFailed(..)
@@ -114,6 +115,12 @@ fn reason_message(reason: Reason) -> String {
       <> ", file now "
       <> file_sha256
       <> "). Restore the file from git, or revert the migration"
+    AppliedFileMissing(migration:, folder:) ->
+      ": "
+      <> migration
+      <> " was applied, but its file is missing from "
+      <> folder
+      <> ". Restore it from git"
     OutOfOrder(newest_applied:) ->
       ": is older than the newest applied migration, "
       <> newest_applied
