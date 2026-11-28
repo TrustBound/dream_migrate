@@ -1,0 +1,98 @@
+//// Plain values for the plan: migrations, repeatable files, applied rows
+//// and history rows of a made-up widget shop. A test changes the fields
+//// that it needs with a record update.
+
+import dream_migrate/database.{
+  type AppliedMigration, type HistoryRow, Applied, AppliedMigration, HistoryRow,
+  Up,
+}
+import dream_migrate/error.{InTransaction}
+import dream_migrate/folder.{
+  type Migration, type Repeatable, Migration, Repeatable,
+}
+import gleam/option.{None, Some}
+import gleam/time/timestamp.{type Timestamp, from_unix_seconds}
+
+/// 2026-01-01 09:00:00 UTC.
+pub fn day_one() -> Timestamp {
+  from_unix_seconds(1_767_258_000)
+}
+
+/// 2026-01-02 09:00:00 UTC.
+pub fn day_two() -> Timestamp {
+  from_unix_seconds(1_767_344_400)
+}
+
+/// 2026-01-03 09:00:00 UTC.
+pub fn day_three() -> Timestamp {
+  from_unix_seconds(1_767_430_800)
+}
+
+/// The migration `20260101090000-create_widgets`.
+pub fn create_widgets() -> Migration {
+  Migration(
+    path: "priv/migrations/20260101090000-create_widgets.sql",
+    created_at: day_one(),
+    name: "create_widgets",
+    sha256: "1111111111111111111111111111111111111111111111111111111111111111",
+    up: "CREATE TABLE widgets (id bigint);",
+    down: Some("DROP TABLE widgets;"),
+    transaction: InTransaction,
+  )
+}
+
+/// The migration `20260102090000-add_widget_color`.
+pub fn add_widget_color() -> Migration {
+  Migration(
+    path: "priv/migrations/20260102090000-add_widget_color.sql",
+    created_at: day_two(),
+    name: "add_widget_color",
+    sha256: "2222222222222222222222222222222222222222222222222222222222222222",
+    up: "ALTER TABLE widgets ADD COLUMN color text;",
+    down: Some("ALTER TABLE widgets DROP COLUMN color;"),
+    transaction: InTransaction,
+  )
+}
+
+/// The repeatable file `repeatable/1_widget_kinds`.
+pub fn widget_kinds() -> Repeatable {
+  Repeatable(
+    path: "priv/migrations/repeatable/1_widget_kinds.sql",
+    number: 1,
+    name: "1_widget_kinds",
+    sha256: "3333333333333333333333333333333333333333333333333333333333333333",
+    up: "INSERT INTO widget_kinds (id) VALUES ('gear') ON CONFLICT DO NOTHING;",
+  )
+}
+
+/// The `_migrations` row of a migration, with the hash of its file.
+pub fn applied_row(migration: Migration) -> AppliedMigration {
+  AppliedMigration(
+    name: migration.name,
+    sha256: migration.sha256,
+    created_at: migration.created_at,
+    applied_at: day_three(),
+  )
+}
+
+/// A closed history row of an up that applied `create_widgets`.
+pub fn history_row() -> HistoryRow {
+  HistoryRow(
+    id: 1,
+    action: Up,
+    migration: Some("20260101090000-create_widgets"),
+    sha256: Some(create_widgets().sha256),
+    started_at: day_three(),
+    finished_at: Some(day_three()),
+    done_by: "migrator",
+    outcome: Applied,
+    sql_state: None,
+    error: None,
+    reason: None,
+    repairs: None,
+    out_of_order: False,
+    newest_applied: None,
+    accepted_changed_file: False,
+    settled_by_next_run: False,
+  )
+}

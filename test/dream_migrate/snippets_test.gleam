@@ -10,6 +10,7 @@ import dream_test/matchers.{be_equal, be_none, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/failed_migration.{failed_migration}
+import gleam/option.{Some}
 import snippets/app_settings.{app_settings}
 import snippets/emergency_settings.{
   forward_only_settings, hotfix_settings, revert_settings,
@@ -28,7 +29,7 @@ pub fn tests() -> TestSuite {
           Invalid(
             "priv/migrations/20260101000000-add_notes.sql:3: --- migration:up is out of place",
             MigrateError(
-              path: "priv/migrations/20260101000000-add_notes.sql",
+              path: Some("priv/migrations/20260101000000-add_notes.sql"),
               reason: MarkerOutOfPlace(line: 3, marker: "--- migration:up"),
             ),
           )
@@ -48,7 +49,7 @@ pub fn tests() -> TestSuite {
           Invalid(
             "priv/migrations/add_notes.sql: a migration file is named {timestamp}-{name}.sql, for example 20260811234446-add_notes.sql",
             MigrateError(
-              path: "priv/migrations/add_notes.sql",
+              path: Some("priv/migrations/add_notes.sql"),
               reason: BadMigrationName,
             ),
           )

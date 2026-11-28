@@ -25,14 +25,15 @@
 //// ```
 
 import dream_errors.{type Error, cause}
-import gleam/option.{type Option, None, Some, map, then}
+import gleam/option.{type Option, None, Some, then}
 
 /// Everything that is known about a failure of Dream Migrate.
 pub type MigrateError {
   MigrateError(
     /// The path of the migration file, or of the migration folder, that the
-    /// failure belongs to.
-    path: String,
+    /// failure belongs to. `None` for a failure of the database that
+    /// belongs to no file.
+    path: Option(String),
     /// What went wrong.
     reason: Reason,
   )
@@ -65,6 +66,23 @@ pub type DatabaseFailure {
     /// The whole failure as one line of text, for logs.
     described: String,
   )
+}
+
+/// The step of a run where the database failed, outside the SQL of a
+/// migration.
+pub type DatabaseStep {
+  /// Opening the connection.
+  Connecting
+  /// Taking the migration lock.
+  TakingLock
+  /// Creating or upgrading the tables of Dream Migrate.
+  UpgradingTables
+  /// Reading the applied migrations.
+  ReadingApplied
+  /// Reading the history.
+  ReadingHistory
+  /// Writing a history row.
+  WritingHistory
 }
 
 /// What went wrong.
@@ -122,6 +140,20 @@ pub type Reason {
   /// The database refused the SQL of a migration. `transaction` says
   /// whether the SQL ran inside a transaction.
   MigrationFailed(transaction: Transaction, failure: DatabaseFailure)
+  /// The SQL of a migration that runs outside a transaction was applied,
+  /// but the database failed to record it. The history row is failed and
+  /// blocks every run until the migration is repaired.
+  MigrationNotRecorded(failure: DatabaseFailure)
+  /// The database failed at a step of the run that belongs to no file.
+  DatabaseStepFailed(step: DatabaseStep, failure: DatabaseFailure)
+  /// A migration that ran outside a transaction failed earlier and is not
+  /// repaired. Every run stops until it is repaired.
+  BlockedByFailedRun(history_id: Int, migration: String)
+  /// The file of an applied migration changed after it was applied.
+  ChangedAfterApplied(applied_sha256: String, file_sha256: String)
+  /// A pending migration is older than the newest applied migration.
+  /// `newest_applied` is the name of that migration.
+  OutOfOrder(newest_applied: String)
   /// A repeatable file has the up line
   /// `--- migration:up:disable_transaction`. A repeatable file always runs
   /// in its own transaction.
@@ -150,10 +182,10 @@ pub type Reason {
 /// ```
 pub fn migration_path(error: Error(MigrateError)) -> Option(String) {
   cause(error)
-  |> map(error_path)
+  |> then(error_path)
 }
 
-fn error_path(error: MigrateError) -> String {
+fn error_path(error: MigrateError) -> Option(String) {
   error.path
 }
 
@@ -202,12 +234,17 @@ fn reason_line(error: MigrateError) -> Option(Int) {
     | SameRepeatableNumber(..)
     | DownSectionInRepeatable
     | RepeatableWithoutTransaction
-    | MigrationFailed(..) -> None
+    | MigrationFailed(..)
+    | MigrationNotRecorded(..)
+    | DatabaseStepFailed(..)
+    | BlockedByFailedRun(..)
+    | ChangedAfterApplied(..)
+    | OutOfOrder(..) -> None
   }
 }
 
-/// What the database said, for a migration that the database refused.
-/// `None` for every other error.
+/// What the database said, for a migration or a step of a run that the
+/// database refused. `None` for every other error.
 ///
 /// ### Read the SQLSTATE of a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failed_sql_state.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -235,7 +272,9 @@ pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
 
 fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
   case error.reason {
-    MigrationFailed(failure:, ..) -> Some(failure)
+    MigrationFailed(failure:, ..)
+    | MigrationNotRecorded(failure:)
+    | DatabaseStepFailed(failure:, ..) -> Some(failure)
     _ -> None
   }
 }

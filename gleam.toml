@@ -8,6 +8,7 @@ repository = { type = "github", user = "TrustBound", repo = "dream_migrate" }
 internal_modules = [
     "dream_migrate/file",
     "dream_migrate/folder",
+    "dream_migrate/plan",
     "dream_migrate/error/*",
 ]
 links = [

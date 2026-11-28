@@ -2,8 +2,8 @@
 //// Migrate reports them.
 
 import dream_migrate/error.{
-  type MigrateError, type Transaction, DatabaseFailure, MigrateError,
-  MigrationFailed, NoTransaction,
+  type DatabaseFailure, type MigrateError, type Transaction, DatabaseFailure,
+  MigrateError, MigrationFailed, MigrationNotRecorded, NoTransaction,
 }
 import gleam/option.{None, Some}
 
@@ -17,7 +17,7 @@ pub fn failed_migration(
   sql_state: String,
 ) -> MigrateError {
   MigrateError(
-    path:,
+    path: Some(path),
     reason: MigrationFailed(
       transaction:,
       failure: DatabaseFailure(
@@ -36,7 +36,7 @@ pub fn failed_migration(
 /// SQLSTATE.
 pub fn failed_migration_without_sql_state() -> MigrateError {
   MigrateError(
-    path:,
+    path: Some(path),
     reason: MigrationFailed(
       transaction: NoTransaction,
       failure: DatabaseFailure(
@@ -48,5 +48,26 @@ pub fn failed_migration_without_sql_state() -> MigrateError {
         described: "ERROR: " <> message,
       ),
     ),
+  )
+}
+
+/// What the database says when it refuses a connection.
+pub fn connection_refused() -> DatabaseFailure {
+  DatabaseFailure(
+    sql_state: None,
+    message: "connection refused",
+    detail: None,
+    hint: None,
+    position: None,
+    described: "connection refused",
+  )
+}
+
+/// A migration outside a transaction whose SQL was applied, but whose
+/// bookkeeping failed.
+pub fn not_recorded_migration() -> MigrateError {
+  MigrateError(
+    path: Some(path),
+    reason: MigrationNotRecorded(failure: connection_refused()),
   )
 }

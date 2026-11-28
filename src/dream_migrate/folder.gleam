@@ -33,8 +33,9 @@ import gleam/string.{
 }
 import gleam/time/calendar.{
   type Date, type TimeOfDay, Date, TimeOfDay, is_valid_date,
-  is_valid_time_of_day, month_from_int,
+  is_valid_time_of_day, month_from_int, utc_offset,
 }
+import gleam/time/timestamp.{type Timestamp, from_calendar}
 
 /// The files of a migration folder.
 pub type Folder {
@@ -52,8 +53,8 @@ pub type Migration {
   Migration(
     /// The path of the file.
     path: String,
-    /// The timestamp of the file name, `YYYYMMDDHHMMSS` in UTC.
-    timestamp: String,
+    /// The timestamp of the file name, read as UTC.
+    created_at: Timestamp,
     /// The name after the timestamp, without `.sql`.
     name: String,
     /// The sha256 of the whole file, in lowercase hex.
@@ -134,7 +135,7 @@ fn list_entries(path: String) -> Result(List(Entry), MigrateError) {
 }
 
 fn folder_not_read(path: String, reason: String) -> MigrateError {
-  MigrateError(path:, reason: FolderNotRead(reason))
+  MigrateError(path: Some(path), reason: FolderNotRead(reason))
 }
 
 fn to_entry(entry: #(String, Bool)) -> Entry {
@@ -174,7 +175,7 @@ fn read_repeatable_folder_if_any(
 }
 
 fn unexpected_folder(path: String) -> MigrateError {
-  MigrateError(path:, reason: UnexpectedFolder)
+  MigrateError(path: Some(path), reason: UnexpectedFolder)
 }
 
 fn read_repeatable_folder(
@@ -203,15 +204,15 @@ fn read_migration(
   allow_missing_down: Bool,
 ) -> Result(Migration, MigrateError) {
   let path = folder <> "/" <> entry.name
-  use #(timestamp, name) <- try(
+  use #(created_at, name) <- try(
     migration_name_parts(entry.name)
-    |> replace_error(MigrateError(path:, reason: BadMigrationName)),
+    |> replace_error(MigrateError(path: Some(path), reason: BadMigrationName)),
   )
   use #(file, sha256) <- try(read_migration_file(path))
   use down <- try(down_sql(path, file, allow_missing_down))
   Ok(Migration(
     path:,
-    timestamp:,
+    created_at:,
     name:,
     sha256:,
     up: file.up,
@@ -228,7 +229,8 @@ fn down_sql(
   case file.down, allow_missing_down {
     Some(down), _ -> Ok(Some(down))
     None, True -> Ok(None)
-    None, False -> Error(MigrateError(path: path, reason: MissingDownSection))
+    None, False ->
+      Error(MigrateError(path: Some(path), reason: MissingDownSection))
   }
 }
 
@@ -239,7 +241,7 @@ fn read_repeatable(
   let path = folder <> "/" <> entry.name
   use #(number, name) <- try(
     repeatable_name_parts(entry.name)
-    |> replace_error(MigrateError(path:, reason: BadRepeatableName)),
+    |> replace_error(MigrateError(path: Some(path), reason: BadRepeatableName)),
   )
   use #(file, sha256) <- try(read_migration_file(path))
   use up <- try(repeatable_sql(path, file))
@@ -252,9 +254,9 @@ fn repeatable_sql(
 ) -> Result(String, MigrateError) {
   case file {
     MigrationFile(down: Some(..), ..) ->
-      Error(MigrateError(path:, reason: DownSectionInRepeatable))
+      Error(MigrateError(path: Some(path), reason: DownSectionInRepeatable))
     MigrationFile(transaction: NoTransaction, ..) ->
-      Error(MigrateError(path:, reason: RepeatableWithoutTransaction))
+      Error(MigrateError(path: Some(path), reason: RepeatableWithoutTransaction))
     MigrationFile(up:, down: None, transaction: InTransaction) -> Ok(up)
   }
 }
@@ -269,7 +271,7 @@ fn read_migration_file(
   )
   use text <- try(
     to_string(bytes)
-    |> replace_error(MigrateError(path:, reason: FileNotText)),
+    |> replace_error(MigrateError(path: Some(path), reason: FileNotText)),
   )
   use file <- try(
     parse_migration_file(text)
@@ -279,11 +281,11 @@ fn read_migration_file(
 }
 
 fn file_not_read(path: String, reason: String) -> MigrateError {
-  MigrateError(path:, reason: FileNotRead(reason))
+  MigrateError(path: Some(path), reason: FileNotRead(reason))
 }
 
 fn file_reason(path: String, reason: Reason) -> MigrateError {
-  MigrateError(path:, reason:)
+  MigrateError(path: Some(path), reason:)
 }
 
 fn sha256(bytes: BitArray) -> String {
@@ -294,12 +296,14 @@ fn sha256(bytes: BitArray) -> String {
 
 /// Splits `20260101090000-create_widgets.sql` into its
 /// timestamp and its name.
-fn migration_name_parts(file_name: String) -> Result(#(String, String), Nil) {
+fn migration_name_parts(
+  file_name: String,
+) -> Result(#(Timestamp, String), Nil) {
   use stem <- try(sql_stem(file_name))
   use #(timestamp, name) <- try(split_once(stem, "-"))
-  use <- guard(!is_timestamp(timestamp), Error(Nil))
+  use created_at <- try(parse_created_at(timestamp))
   use <- guard(!is_name(name), Error(Nil))
-  Ok(#(timestamp, name))
+  Ok(#(created_at, name))
 }
 
 /// Splits `1_widget_kinds.sql` into its number and its name without `.sql`.
@@ -341,18 +345,14 @@ fn is_digits(text: String) -> Bool {
   text != "" && all(to_graphemes(text), is_digit)
 }
 
-/// Whether `text` is `YYYYMMDDHHMMSS`, a real date and time.
-fn is_timestamp(text: String) -> Bool {
-  length(text) == timestamp_length
-  && is_digits(text)
-  && is_real_date_and_time(text)
-}
-
-fn is_real_date_and_time(digits: String) -> Bool {
-  case date_and_time(digits) {
-    Ok(#(date, time)) -> is_valid_date(date) && is_valid_time_of_day(time)
-    Error(Nil) -> False
-  }
+/// Reads `YYYYMMDDHHMMSS`, a real date and time in UTC.
+fn parse_created_at(text: String) -> Result(Timestamp, Nil) {
+  use <- guard(length(text) != timestamp_length, Error(Nil))
+  use <- guard(!is_digits(text), Error(Nil))
+  use #(date, time) <- try(date_and_time(text))
+  use <- guard(!is_valid_date(date), Error(Nil))
+  use <- guard(!is_valid_time_of_day(time), Error(Nil))
+  Ok(from_calendar(date, time, utc_offset))
 }
 
 fn date_and_time(digits: String) -> Result(#(Date, TimeOfDay), Nil) {
@@ -367,7 +367,7 @@ fn date_and_time(digits: String) -> Result(#(Date, TimeOfDay), Nil) {
 }
 
 fn by_timestamp(one: Migration, other: Migration) -> Order {
-  string.compare(one.timestamp, other.timestamp)
+  timestamp.compare(one.created_at, other.created_at)
 }
 
 fn by_number(one: Repeatable, other: Repeatable) -> Order {
@@ -381,9 +381,9 @@ fn check_timestamps(
   migrations: List(Migration),
 ) -> Result(List(Migration), MigrateError) {
   case migrations {
-    [first, second, ..] if first.timestamp == second.timestamp ->
+    [first, second, ..] if first.created_at == second.created_at ->
       Error(MigrateError(
-        path: second.path,
+        path: Some(second.path),
         reason: SameTimestamp(other_path: first.path),
       ))
     [_, ..rest] -> check_timestamps(rest) |> replace(migrations)
@@ -399,7 +399,7 @@ fn check_numbers(
   case repeatables {
     [first, second, ..] if first.number == second.number ->
       Error(MigrateError(
-        path: second.path,
+        path: Some(second.path),
         reason: SameRepeatableNumber(other_path: first.path),
       ))
     [_, ..rest] -> check_numbers(rest) |> replace(repeatables)

@@ -1,9 +1,18 @@
 //// Tests for what an error of Dream Migrate tells: its kind, its message,
 //// its file and its line.
 
-import dream_migrate/error.{DatabaseFailure, InTransaction, NoTransaction}
-import dream_migrate/error/messages.{migrate_error_to_error}
-import dream_migrate/folder.{read_folder}
+import dream_migrate/database.{
+  AppliedMigration, ConnectFailed, Failed, HistoryRow, LockTimedOut,
+}
+import dream_migrate/error.{
+  Connecting, DatabaseFailure, InTransaction, NoTransaction, ReadingApplied,
+  ReadingHistory, TakingLock, UpgradingTables, WritingHistory,
+}
+import dream_migrate/error/messages.{
+  database_step_error, locked_connection_error, migrate_error_to_error,
+}
+import dream_migrate/folder.{Folder, read_folder}
+import dream_migrate/plan.{plan_up}
 import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_none, be_some, or_fail_with, should,
@@ -11,7 +20,11 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/failed_migration.{
-  failed_migration, failed_migration_without_sql_state,
+  connection_refused, failed_migration, failed_migration_without_sql_state,
+  not_recorded_migration,
+}
+import fixtures/plan_inputs.{
+  add_widget_color, applied_row, create_widgets, history_row,
 }
 import fixtures/unreadable_folder.{unreadable_folder}
 import gleam/option.{None, Some}
@@ -257,6 +270,427 @@ pub fn tests() -> TestSuite {
         |> extract_line_number()
         |> be_none()
         |> or_fail_with("Expected no line")
+      }),
+    ]),
+    group("a run that the history or the database stops", [
+      it("calls a run blocked by a failed migration a conflict", fn() {
+        // Arrange
+        let history = [
+          HistoryRow(
+            ..history_row(),
+            id: 2,
+            migration: Some("20260102090000-add_widget_color"),
+            outcome: Failed,
+          ),
+        ]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(
+              migrations: [create_widgets(), add_widget_color()],
+              repeatables: [],
+            ),
+            [],
+            history,
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("conflict")
+        |> or_fail_with("Expected a conflict")
+      }),
+      it("says which failed migration blocks the run, and what to do", fn() {
+        // Arrange
+        let history = [
+          HistoryRow(
+            ..history_row(),
+            id: 2,
+            migration: Some("20260102090000-add_widget_color"),
+            outcome: Failed,
+          ),
+        ]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(
+              migrations: [create_widgets(), add_widget_color()],
+              repeatables: [],
+            ),
+            [],
+            history,
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> be_equal(
+          "blocked by a failed migration: 20260102090000-add_widget_color (history row 2) ran outside a transaction and may be half applied. Fix the database, then repair the migration",
+        )
+        |> or_fail_with("Expected the blocked message")
+      }),
+      it("names no file for a run blocked by a failed migration", fn() {
+        // Arrange
+        let history = [
+          HistoryRow(
+            ..history_row(),
+            id: 2,
+            migration: Some("20260102090000-add_widget_color"),
+            outcome: Failed,
+          ),
+        ]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(
+              migrations: [create_widgets(), add_widget_color()],
+              repeatables: [],
+            ),
+            [],
+            history,
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_migration_path()
+        |> be_none()
+        |> or_fail_with("Expected no path")
+      }),
+      it("calls a changed file a conflict", fn() {
+        // Arrange
+        let applied = [
+          AppliedMigration(
+            ..applied_row(create_widgets()),
+            sha256: "9999999999999999999999999999999999999999999999999999999999999999",
+          ),
+        ]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(
+              migrations: [create_widgets(), add_widget_color()],
+              repeatables: [],
+            ),
+            applied,
+            [],
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("conflict")
+        |> or_fail_with("Expected a conflict")
+      }),
+      it("shows both hashes of a changed file", fn() {
+        // Arrange
+        let applied = [
+          AppliedMigration(
+            ..applied_row(create_widgets()),
+            sha256: "9999999999999999999999999999999999999999999999999999999999999999",
+          ),
+        ]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(
+              migrations: [create_widgets(), add_widget_color()],
+              repeatables: [],
+            ),
+            applied,
+            [],
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> be_equal(
+          "priv/migrations/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 1111111111111111111111111111111111111111111111111111111111111111). Restore the file from git, or revert the migration",
+        )
+        |> or_fail_with("Expected the changed file message")
+      }),
+      it("calls a migration out of order invalid", fn() {
+        // Arrange
+        let applied = [applied_row(add_widget_color())]
+
+        // Act
+        let up_plan =
+          plan_up(
+            Folder(
+              migrations: [create_widgets(), add_widget_color()],
+              repeatables: [],
+            ),
+            applied,
+            [],
+            settings(),
+          )
+
+        // Assert
+        up_plan
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("invalid")
+        |> or_fail_with("Expected an invalid error")
+      }),
+      it(
+        "names the newest applied migration for a migration out of order",
+        fn() {
+          // Arrange
+          let applied = [applied_row(add_widget_color())]
+
+          // Act
+          let up_plan =
+            plan_up(
+              Folder(
+                migrations: [create_widgets(), add_widget_color()],
+                repeatables: [],
+              ),
+              applied,
+              [],
+              settings(),
+            )
+
+          // Assert
+          up_plan
+          |> should
+          |> be_error()
+          |> extract_message()
+          |> be_equal(
+            "priv/migrations/20260101090000-create_widgets.sql: is older than the newest applied migration, add_widget_color. Give it a new timestamp, or allow out of order",
+          )
+          |> or_fail_with("Expected the out of order message")
+        },
+      ),
+      it("calls SQL that was applied but not recorded a failure", fn() {
+        // Arrange
+        let error = not_recorded_migration()
+
+        // Act
+        let dream_error = migrate_error_to_error(error)
+
+        // Assert
+        dream_error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("failed")
+        |> or_fail_with("Expected a failed error")
+      }),
+      it(
+        "says to check the database when SQL was applied but not recorded",
+        fn() {
+          // Arrange
+          let error = not_recorded_migration()
+
+          // Act
+          let dream_error = migrate_error_to_error(error)
+
+          // Assert
+          dream_error
+          |> should
+          |> extract_message()
+          |> be_equal(
+            "priv/migrations/20260103090000-index_widget_color.sql: the SQL was applied, but it was not recorded: connection refused. Check the database before you repair this migration",
+          )
+          |> or_fail_with("Expected the not recorded message")
+        },
+      ),
+      it("gives what the database said when SQL was not recorded", fn() {
+        // Arrange
+        let error = not_recorded_migration()
+
+        // Act
+        let dream_error = migrate_error_to_error(error)
+
+        // Assert
+        dream_error
+        |> should
+        |> extract_database_failure()
+        |> be_some()
+        |> be_equal(connection_refused())
+        |> or_fail_with("Expected the database failure")
+      }),
+      it("calls a refused connection unavailable", fn() {
+        // Arrange
+        let failure = ConnectFailed(connection_refused())
+
+        // Act
+        let error = locked_connection_error(failure)
+
+        // Assert
+        error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("unavailable")
+        |> or_fail_with("Expected an unavailable error")
+      }),
+      it("calls a lock that timed out a timeout", fn() {
+        // Arrange
+        let failure = LockTimedOut(connection_refused())
+
+        // Act
+        let error = locked_connection_error(failure)
+
+        // Assert
+        error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("timeout")
+        |> or_fail_with("Expected a timeout error")
+      }),
+      it("gives what the database said when it refused a step", fn() {
+        // Arrange
+        let failure = ConnectFailed(connection_refused())
+
+        // Act
+        let error = locked_connection_error(failure)
+
+        // Assert
+        error
+        |> should
+        |> extract_database_failure()
+        |> be_some()
+        |> be_equal(connection_refused())
+        |> or_fail_with("Expected the database failure")
+      }),
+      it("names no file for a step of the run", fn() {
+        // Arrange
+        let failure = ConnectFailed(connection_refused())
+
+        // Act
+        let error = locked_connection_error(failure)
+
+        // Assert
+        error
+        |> should
+        |> extract_migration_path()
+        |> be_none()
+        |> or_fail_with("Expected no path")
+      }),
+      it("calls a failed history write a failure", fn() {
+        // Arrange
+        let step = WritingHistory
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("failed")
+        |> or_fail_with("Expected a failed error")
+      }),
+      it("says that it could not connect", fn() {
+        // Arrange
+        let step = Connecting
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal("could not connect to the database: connection refused")
+        |> or_fail_with("Expected: could not connect to the database")
+      }),
+      it("says that another run may hold the lock", fn() {
+        // Arrange
+        let step = TakingLock
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal(
+          "could not take the migration lock in time, so another run may be applying migrations: connection refused",
+        )
+        |> or_fail_with(
+          "Expected: could not take the migration lock in time, so another run may be applying migrations",
+        )
+      }),
+      it("says that it could not upgrade its tables", fn() {
+        // Arrange
+        let step = UpgradingTables
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal(
+          "could not upgrade the tables of Dream Migrate: connection refused",
+        )
+        |> or_fail_with(
+          "Expected: could not upgrade the tables of Dream Migrate",
+        )
+      }),
+      it("says that it could not read the applied migrations", fn() {
+        // Arrange
+        let step = ReadingApplied
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal("could not read the applied migrations: connection refused")
+        |> or_fail_with("Expected: could not read the applied migrations")
+      }),
+      it("says that it could not read the history", fn() {
+        // Arrange
+        let step = ReadingHistory
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal("could not read the migration history: connection refused")
+        |> or_fail_with("Expected: could not read the migration history")
+      }),
+      it("says that it could not write the history", fn() {
+        // Arrange
+        let step = WritingHistory
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal("could not write the migration history: connection refused")
+        |> or_fail_with("Expected: could not write the migration history")
       }),
     ]),
     group("what the message says", [

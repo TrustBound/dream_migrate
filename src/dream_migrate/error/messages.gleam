@@ -1,24 +1,65 @@
 //// The kind and the message of each error of Dream Migrate.
 
-import dream_errors.{type Error, Failed, Invalid}
+import dream_errors.{type Error, Conflict, Failed, Invalid, Timeout, Unavailable}
+import dream_migrate/database.{
+  type LockedConnectionFailure, ConnectFailed, LockTimedOut,
+}
 import dream_migrate/error.{
-  type MigrateError, type Reason, BadMigrationName, BadRepeatableName,
-  DownSectionInRepeatable, EmptyDownSection, EmptyUpSection, FileNotRead,
-  FileNotText, FolderNotRead, MarkerOutOfPlace, MigrationFailed,
-  MissingDownSection, MissingEndMarker, MissingUpMarker,
-  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp,
-  TextAfterEndMarker, UnexpectedFolder, UnknownMarker,
+  type DatabaseFailure, type DatabaseStep, type MigrateError, type Reason,
+  BadMigrationName, BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied,
+  Connecting, DatabaseStepFailed, DownSectionInRepeatable, EmptyDownSection,
+  EmptyUpSection, FileNotRead, FileNotText, FolderNotRead, MarkerOutOfPlace,
+  MigrateError, MigrationFailed, MigrationNotRecorded, MissingDownSection,
+  MissingEndMarker, MissingUpMarker, OutOfOrder, ReadingApplied, ReadingHistory,
+  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp, TakingLock,
+  TextAfterEndMarker, UnexpectedFolder, UnknownMarker, UpgradingTables,
+  WritingHistory,
 }
 import gleam/int.{to_string}
+import gleam/option.{type Option, None, Some}
 
 /// The dream_errors value of an error: `Failed` for a file or folder that
 /// cannot be read, `Invalid` for every other error.
 pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
-  let message = error.path <> reason_message(error.reason)
+  let message = location(error.path) <> reason_message(error.reason)
   case error.reason {
-    FolderNotRead(..) | FileNotRead(..) | MigrationFailed(..) ->
-      Failed(message, error)
+    DatabaseStepFailed(step: Connecting, ..) -> Unavailable(message, error)
+    DatabaseStepFailed(step: TakingLock, ..) -> Timeout(message, error)
+    BlockedByFailedRun(..) | ChangedAfterApplied(..) -> Conflict(message, error)
+    FolderNotRead(..)
+    | FileNotRead(..)
+    | MigrationFailed(..)
+    | MigrationNotRecorded(..)
+    | DatabaseStepFailed(..) -> Failed(message, error)
     _ -> Invalid(message, error)
+  }
+}
+
+/// The error of a step of a run where the database failed.
+pub fn database_step_error(
+  step: DatabaseStep,
+  failure: DatabaseFailure,
+) -> Error(MigrateError) {
+  migrate_error_to_error(MigrateError(
+    path: None,
+    reason: DatabaseStepFailed(step:, failure:),
+  ))
+}
+
+/// The error of `with_locked_connection` when it did not run its function.
+pub fn locked_connection_error(
+  failure: LockedConnectionFailure,
+) -> Error(MigrateError) {
+  case failure {
+    ConnectFailed(failure) -> database_step_error(Connecting, failure)
+    LockTimedOut(failure) -> database_step_error(TakingLock, failure)
+  }
+}
+
+fn location(path: Option(String)) -> String {
+  case path {
+    Some(path) -> path
+    None -> ""
   }
 }
 
@@ -55,6 +96,28 @@ fn reason_message(reason: Reason) -> String {
       <> ", so give one of them a new number"
     MigrationFailed(failure:, ..) ->
       ": the database refused the migration: " <> failure.described
+    MigrationNotRecorded(failure:) ->
+      ": the SQL was applied, but it was not recorded: "
+      <> failure.described
+      <> ". Check the database before you repair this migration"
+    DatabaseStepFailed(step:, failure:) ->
+      step_message(step) <> ": " <> failure.described
+    BlockedByFailedRun(history_id:, migration:) ->
+      "blocked by a failed migration: "
+      <> migration
+      <> " (history row "
+      <> to_string(history_id)
+      <> ") ran outside a transaction and may be half applied. Fix the database, then repair the migration"
+    ChangedAfterApplied(applied_sha256:, file_sha256:) ->
+      ": changed after it was applied (applied sha256 "
+      <> applied_sha256
+      <> ", file now "
+      <> file_sha256
+      <> "). Restore the file from git, or revert the migration"
+    OutOfOrder(newest_applied:) ->
+      ": is older than the newest applied migration, "
+      <> newest_applied
+      <> ". Give it a new timestamp, or allow out of order"
     MissingDownSection -> ": the file has no --- migration:down section"
     DownSectionInRepeatable ->
       ": a repeatable file has no --- migration:down section, because it is never reverted"
@@ -65,4 +128,16 @@ fn reason_message(reason: Reason) -> String {
 
 fn at_line(line: Int, message: String) -> String {
   ":" <> to_string(line) <> ": " <> message
+}
+
+fn step_message(step: DatabaseStep) -> String {
+  case step {
+    Connecting -> "could not connect to the database"
+    TakingLock ->
+      "could not take the migration lock in time, so another run may be applying migrations"
+    UpgradingTables -> "could not upgrade the tables of Dream Migrate"
+    ReadingApplied -> "could not read the applied migrations"
+    ReadingHistory -> "could not read the migration history"
+    WritingHistory -> "could not write the migration history"
+  }
 }
