@@ -2,9 +2,9 @@
 //// 100%.
 
 import dream_migrate/error_test
-import dream_migrate/file_test
-import dream_migrate/folder_test
-import dream_migrate/plan_test
+import dream_migrate/migration/file_test
+import dream_migrate/migration/folder_test
+import dream_migrate/migration/plan_test
 import dream_migrate/settings_test
 import dream_migrate/snippets_test
 import dream_test/coverage.{

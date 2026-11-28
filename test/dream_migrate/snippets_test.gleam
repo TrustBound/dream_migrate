@@ -3,7 +3,8 @@
 
 import dream_errors.{Failed, Invalid, NotFound}
 import dream_migrate/error.{
-  BadMigrationName, InTransaction, MarkerOutOfPlace, MigrateError, NoTransaction,
+  BadMigrationName, FileFault, FolderFault, InTransaction, MarkerOutOfPlace,
+  MigrateError, NoTransaction,
 }
 import dream_migrate/settings.{Settings}
 import dream_test/matchers.{be_equal, be_none, be_some, or_fail_with, should}
@@ -30,7 +31,10 @@ pub fn tests() -> TestSuite {
             "priv/migrations/20260101000000-add_notes.sql:3: --- migration:up is out of place",
             MigrateError(
               path: Some("priv/migrations/20260101000000-add_notes.sql"),
-              reason: MarkerOutOfPlace(line: 3, marker: "--- migration:up"),
+              reason: FileFault(MarkerOutOfPlace(
+                line: 3,
+                marker: "--- migration:up",
+              )),
             ),
           )
 
@@ -50,7 +54,7 @@ pub fn tests() -> TestSuite {
             "priv/migrations/add_notes.sql: a migration file is named {timestamp}-{name}.sql, for example 20260811234446-add_notes.sql",
             MigrateError(
               path: Some("priv/migrations/add_notes.sql"),
-              reason: BadMigrationName,
+              reason: FolderFault(BadMigrationName),
             ),
           )
 

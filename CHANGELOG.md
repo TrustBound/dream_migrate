@@ -22,7 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MigrationNotRecorded` for SQL that was applied but not recorded.
 - `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`.
   `MigrateError` keeps the path of the file or folder and the exact
-  reason. `migration_path` and `line_number` read them.
+  reason. `Reason` groups the reasons by family: `FileFault`,
+  `FolderFault`, `PlanFault` and `DatabaseFault`. `migration_path` and
+  `line_number` read them.
 - `MigrationFailed` with `DatabaseFailure`: what the database said about a
   migration that it refused. `database_failure` reads it, and `split_hint`
   tells to split a no-transaction file that fails with SQLSTATE 25001.

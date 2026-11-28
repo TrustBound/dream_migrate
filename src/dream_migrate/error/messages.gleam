@@ -5,15 +5,17 @@ import dream_migrate/database.{
   type LockedConnectionFailure, ConnectFailed, LockTimedOut,
 }
 import dream_migrate/error.{
-  type DatabaseFailure, type DatabaseStep, type MigrateError, type Reason,
+  type DatabaseFailure, type DatabaseReason, type DatabaseStep, type FileReason,
+  type FolderReason, type MigrateError, type PlanReason, type Reason,
   AppliedFileMissing, BadMigrationName, BadRepeatableName, BlockedByFailedRun,
-  ChangedAfterApplied, Connecting, DatabaseStepFailed, DownSectionInRepeatable,
-  EmptyDownSection, EmptyUpSection, FileNotRead, FileNotText, FolderNotRead,
-  MarkerOutOfPlace, MigrateError, MigrationFailed, MigrationNotRecorded,
-  MissingDownSection, MissingEndMarker, MissingUpMarker, OutOfOrder,
-  ReadingApplied, ReadingHistory, RepeatableWithoutTransaction,
-  SameRepeatableNumber, SameTimestamp, TakingLock, TextAfterEndMarker,
-  UnexpectedFolder, UnknownMarker, UpgradingTables, WritingHistory,
+  ChangedAfterApplied, Connecting, DatabaseFault, DatabaseStepFailed,
+  DownSectionInRepeatable, EmptyDownSection, EmptyUpSection, FileFault,
+  FileNotRead, FileNotText, FolderFault, FolderNotRead, MarkerOutOfPlace,
+  MigrateError, MigrationFailed, MigrationNotRecorded, MissingDownSection,
+  MissingEndMarker, MissingUpMarker, OutOfOrder, PlanFault, ReadingApplied,
+  ReadingHistory, RepeatableWithoutTransaction, SameRepeatableNumber,
+  SameTimestamp, TakingLock, TextAfterEndMarker, UnexpectedFolder, UnknownMarker,
+  UpgradingTables, WritingHistory,
 }
 import gleam/int.{to_string}
 import gleam/option.{type Option, None, Some}
@@ -23,16 +25,16 @@ import gleam/option.{type Option, None, Some}
 pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
   let message = location(error.path) <> reason_message(error.reason)
   case error.reason {
-    DatabaseStepFailed(step: Connecting, ..) -> Unavailable(message, error)
-    DatabaseStepFailed(step: TakingLock, ..) -> Timeout(message, error)
-    BlockedByFailedRun(..) | ChangedAfterApplied(..) | AppliedFileMissing(..) ->
-      Conflict(message, error)
-    FolderNotRead(..)
-    | FileNotRead(..)
-    | MigrationFailed(..)
-    | MigrationNotRecorded(..)
-    | DatabaseStepFailed(..) -> Failed(message, error)
-    _ -> Invalid(message, error)
+    DatabaseFault(DatabaseStepFailed(step: Connecting, ..)) ->
+      Unavailable(message, error)
+    DatabaseFault(DatabaseStepFailed(step: TakingLock, ..)) ->
+      Timeout(message, error)
+    DatabaseFault(..) -> Failed(message, error)
+    PlanFault(OutOfOrder(..)) -> Invalid(message, error)
+    PlanFault(..) -> Conflict(message, error)
+    FolderFault(FolderNotRead(..)) | FolderFault(FileNotRead(..)) ->
+      Failed(message, error)
+    FileFault(..) | FolderFault(..) -> Invalid(message, error)
   }
 }
 
@@ -43,7 +45,7 @@ pub fn database_step_error(
 ) -> Error(MigrateError) {
   migrate_error_to_error(MigrateError(
     path: None,
-    reason: DatabaseStepFailed(step:, failure:),
+    reason: DatabaseFault(DatabaseStepFailed(step:, failure:)),
   ))
 }
 
@@ -66,6 +68,15 @@ fn location(path: Option(String)) -> String {
 
 fn reason_message(reason: Reason) -> String {
   case reason {
+    FileFault(reason) -> file_message(reason)
+    FolderFault(reason) -> folder_message(reason)
+    PlanFault(reason) -> plan_message(reason)
+    DatabaseFault(reason) -> database_message(reason)
+  }
+}
+
+fn file_message(reason: FileReason) -> String {
+  case reason {
     MissingUpMarker(line:) ->
       at_line(line, "the file needs the line --- migration:up before its SQL")
     UnknownMarker(line:, marker:) ->
@@ -78,6 +89,12 @@ fn reason_message(reason: Reason) -> String {
       at_line(line, "the file ends before its --- migration:end line")
     TextAfterEndMarker(line:) ->
       at_line(line, "only blank lines may follow --- migration:end")
+    MissingDownSection -> ": the file has no --- migration:down section"
+  }
+}
+
+fn folder_message(reason: FolderReason) -> String {
+  case reason {
     FolderNotRead(reason:) -> ": the folder cannot be read (" <> reason <> ")"
     FileNotRead(reason:) -> ": the file cannot be read (" <> reason <> ")"
     FileNotText -> ": the file is not UTF-8 text"
@@ -95,14 +112,15 @@ fn reason_message(reason: Reason) -> String {
       ": has the same number as "
       <> other_path
       <> ", so give one of them a new number"
-    MigrationFailed(failure:, ..) ->
-      ": the database refused the migration: " <> failure.described
-    MigrationNotRecorded(failure:) ->
-      ": the SQL was applied, but it was not recorded: "
-      <> failure.described
-      <> ". Check the database before you repair this migration"
-    DatabaseStepFailed(step:, failure:) ->
-      step_message(step) <> ": " <> failure.described
+    DownSectionInRepeatable ->
+      ": a repeatable file has no --- migration:down section, because it is never reverted"
+    RepeatableWithoutTransaction ->
+      ": a repeatable file always runs in a transaction, so its up line is --- migration:up"
+  }
+}
+
+fn plan_message(reason: PlanReason) -> String {
+  case reason {
     BlockedByFailedRun(history_id:, migration:) ->
       "blocked by a failed migration: "
       <> migration
@@ -125,11 +143,19 @@ fn reason_message(reason: Reason) -> String {
       ": is older than the newest applied migration, "
       <> newest_applied
       <> ". Give it a new timestamp, or allow out of order"
-    MissingDownSection -> ": the file has no --- migration:down section"
-    DownSectionInRepeatable ->
-      ": a repeatable file has no --- migration:down section, because it is never reverted"
-    RepeatableWithoutTransaction ->
-      ": a repeatable file always runs in a transaction, so its up line is --- migration:up"
+  }
+}
+
+fn database_message(reason: DatabaseReason) -> String {
+  case reason {
+    MigrationFailed(failure:, ..) ->
+      ": the database refused the migration: " <> failure.described
+    MigrationNotRecorded(failure:) ->
+      ": the SQL was applied, but it was not recorded: "
+      <> failure.described
+      <> ". Check the database before you repair this migration"
+    DatabaseStepFailed(step:, failure:) ->
+      step_message(step) <> ": " <> failure.described
   }
 }
 

@@ -8,9 +8,9 @@
 //// up line and after the end line.
 
 import dream_migrate/error.{
-  type Reason, type Transaction, EmptyDownSection, EmptyUpSection, InTransaction,
-  MarkerOutOfPlace, MissingEndMarker, MissingUpMarker, NoTransaction,
-  TextAfterEndMarker, UnknownMarker,
+  type FileReason, type Transaction, EmptyDownSection, EmptyUpSection,
+  InTransaction, MarkerOutOfPlace, MissingEndMarker, MissingUpMarker,
+  NoTransaction, TextAfterEndMarker, UnknownMarker,
 }
 import gleam/list.{reverse}
 import gleam/option.{type Option, None, Some}
@@ -74,7 +74,7 @@ type Stage {
 
 /// Reads the text of a migration file into its sections. The error names
 /// what is wrong and the line where it is, counted from 1.
-pub fn parse_migration_file(text: String) -> Result(MigrationFile, Reason) {
+pub fn parse_migration_file(text: String) -> Result(MigrationFile, FileReason) {
   text
   |> file_lines
   |> read_lines(1, BeforeUp)
@@ -91,7 +91,7 @@ fn read_lines(
   lines: List(String),
   number: Int,
   stage: Stage,
-) -> Result(MigrationFile, Reason) {
+) -> Result(MigrationFile, FileReason) {
   case lines {
     [] -> finish(stage, number - 1)
     [line, ..rest] -> {
@@ -119,7 +119,11 @@ fn classify_other_line(text: String, trimmed: String) -> Line {
   }
 }
 
-fn read_line(stage: Stage, line: Line, number: Int) -> Result(Stage, Reason) {
+fn read_line(
+  stage: Stage,
+  line: Line,
+  number: Int,
+) -> Result(Stage, FileReason) {
   case stage {
     BeforeUp -> read_line_before_up(line, number)
     InUp(section) -> read_line_in_up(section, line, number)
@@ -128,7 +132,7 @@ fn read_line(stage: Stage, line: Line, number: Int) -> Result(Stage, Reason) {
   }
 }
 
-fn read_line_before_up(line: Line, number: Int) -> Result(Stage, Reason) {
+fn read_line_before_up(line: Line, number: Int) -> Result(Stage, FileReason) {
   case line {
     BlankLine(..) -> Ok(BeforeUp)
     UpLine(transaction) -> Ok(InUp(UpSection(number, transaction, [])))
@@ -141,7 +145,7 @@ fn read_line_in_up(
   section: UpSection,
   line: Line,
   number: Int,
-) -> Result(Stage, Reason) {
+) -> Result(Stage, FileReason) {
   case line {
     BlankLine(text) | SqlLine(text) ->
       Ok(InUp(UpSection(..section, lines: [text, ..section.lines])))
@@ -155,17 +159,17 @@ fn read_line_in_up(
 fn start_down_section(
   section: UpSection,
   number: Int,
-) -> Result(Stage, Reason) {
+) -> Result(Stage, FileReason) {
   use up <- try(up_sql(section))
   Ok(InDown(DownSection(number, section.transaction, up, [])))
 }
 
-fn end_without_down_section(section: UpSection) -> Result(Stage, Reason) {
+fn end_without_down_section(section: UpSection) -> Result(Stage, FileReason) {
   use up <- try(up_sql(section))
   Ok(AfterEnd(MigrationFile(up:, down: None, transaction: section.transaction)))
 }
 
-fn up_sql(section: UpSection) -> Result(String, Reason) {
+fn up_sql(section: UpSection) -> Result(String, FileReason) {
   case section_sql(section.lines) {
     "" -> Error(EmptyUpSection(section.marker_line))
     sql -> Ok(sql)
@@ -176,7 +180,7 @@ fn read_line_in_down(
   section: DownSection,
   line: Line,
   number: Int,
-) -> Result(Stage, Reason) {
+) -> Result(Stage, FileReason) {
   case line {
     BlankLine(text) | SqlLine(text) ->
       Ok(InDown(DownSection(..section, lines: [text, ..section.lines])))
@@ -187,7 +191,7 @@ fn read_line_in_down(
   }
 }
 
-fn end_down_section(section: DownSection) -> Result(Stage, Reason) {
+fn end_down_section(section: DownSection) -> Result(Stage, FileReason) {
   case section_sql(section.lines) {
     "" -> Error(EmptyDownSection(section.marker_line))
     down ->
@@ -205,7 +209,7 @@ fn read_line_after_end(
   file: MigrationFile,
   line: Line,
   number: Int,
-) -> Result(Stage, Reason) {
+) -> Result(Stage, FileReason) {
   case line {
     BlankLine(..) -> Ok(AfterEnd(file))
     UpLine(..) | DownLine | EndLine | OtherMarkerLine(..) | SqlLine(..) ->
@@ -222,7 +226,7 @@ fn section_sql(reversed_lines: List(String)) -> String {
   |> trim
 }
 
-fn finish(stage: Stage, last_line: Int) -> Result(MigrationFile, Reason) {
+fn finish(stage: Stage, last_line: Int) -> Result(MigrationFile, FileReason) {
   case stage {
     AfterEnd(file) -> Ok(file)
     BeforeUp -> Error(MissingUpMarker(last_line))

@@ -85,8 +85,22 @@ pub type DatabaseStep {
   WritingHistory
 }
 
-/// What went wrong.
+/// What went wrong, by the family of the fault.
 pub type Reason {
+  /// A migration file breaks the file format, or a rule for one file.
+  FileFault(FileReason)
+  /// The migration folder, or a file in it, cannot be read or breaks a
+  /// rule of the folder.
+  FolderFault(FolderReason)
+  /// The plan of a run refuses to run.
+  PlanFault(PlanReason)
+  /// The database refused a migration or a step of a run.
+  DatabaseFault(DatabaseReason)
+}
+
+/// A migration file breaks the file format, or a rule for one file.
+pub type FileReason {
+
   /// The file has no `--- migration:up` line before its first SQL. `line`
   /// is the first line with text, or the last line of a file with no text.
   MissingUpMarker(line: Int)
@@ -105,6 +119,13 @@ pub type Reason {
   MissingEndMarker(line: Int)
   /// The file has text after its `--- migration:end` line.
   TextAfterEndMarker(line: Int)
+  /// A migration file has no down section, and missing down sections are
+  /// not allowed.
+  MissingDownSection
+}
+
+/// The migration folder, or a file in it, cannot be read or breaks a rule of the folder.
+pub type FolderReason {
   /// The folder could not be listed. `reason` is the reason of the
   /// operating system, for example `"enoent"`.
   FolderNotRead(reason: String)
@@ -128,24 +149,20 @@ pub type Reason {
   /// Two migration files have the same timestamp. `other_path` is the
   /// file that comes first in name order.
   SameTimestamp(other_path: String)
-  /// A migration file has no down section, and missing down sections are
-  /// not allowed.
-  MissingDownSection
   /// Two repeatable files have the same number. `other_path` is the file
   /// that comes first in name order.
   SameRepeatableNumber(other_path: String)
   /// A repeatable file has a down section. A repeatable file is never
   /// reverted.
   DownSectionInRepeatable
-  /// The database refused the SQL of a migration. `transaction` says
-  /// whether the SQL ran inside a transaction.
-  MigrationFailed(transaction: Transaction, failure: DatabaseFailure)
-  /// The SQL of a migration that runs outside a transaction was applied,
-  /// but the database failed to record it. The history row is failed and
-  /// blocks every run until the migration is repaired.
-  MigrationNotRecorded(failure: DatabaseFailure)
-  /// The database failed at a step of the run that belongs to no file.
-  DatabaseStepFailed(step: DatabaseStep, failure: DatabaseFailure)
+  /// A repeatable file has the up line
+  /// `--- migration:up:disable_transaction`. A repeatable file always runs
+  /// in its own transaction.
+  RepeatableWithoutTransaction
+}
+
+/// The plan of a run refuses to run.
+pub type PlanReason {
   /// A migration that ran outside a transaction failed earlier and is not
   /// repaired. Every run stops until it is repaired.
   BlockedByFailedRun(history_id: Int, migration: String)
@@ -157,10 +174,19 @@ pub type Reason {
   /// A pending migration is older than the newest applied migration.
   /// `newest_applied` is the name of that migration.
   OutOfOrder(newest_applied: String)
-  /// A repeatable file has the up line
-  /// `--- migration:up:disable_transaction`. A repeatable file always runs
-  /// in its own transaction.
-  RepeatableWithoutTransaction
+}
+
+/// The database refused a migration or a step of a run.
+pub type DatabaseReason {
+  /// The database refused the SQL of a migration. `transaction` says
+  /// whether the SQL ran inside a transaction.
+  MigrationFailed(transaction: Transaction, failure: DatabaseFailure)
+  /// The SQL of a migration that runs outside a transaction was applied,
+  /// but the database failed to record it. The history row is failed and
+  /// blocks every run until the migration is repaired.
+  MigrationNotRecorded(failure: DatabaseFailure)
+  /// The database failed at a step of the run that belongs to no file.
+  DatabaseStepFailed(step: DatabaseStep, failure: DatabaseFailure)
 }
 
 /// The path of the migration file, or of the migration folder, that the
@@ -219,6 +245,13 @@ pub fn line_number(error: Error(MigrateError)) -> Option(Int) {
 
 fn reason_line(error: MigrateError) -> Option(Int) {
   case error.reason {
+    FileFault(reason) -> file_reason_line(reason)
+    FolderFault(..) | PlanFault(..) | DatabaseFault(..) -> None
+  }
+}
+
+fn file_reason_line(reason: FileReason) -> Option(Int) {
+  case reason {
     MissingUpMarker(line:)
     | UnknownMarker(line:, ..)
     | MarkerOutOfPlace(line:, ..)
@@ -226,24 +259,7 @@ fn reason_line(error: MigrateError) -> Option(Int) {
     | EmptyDownSection(line:)
     | MissingEndMarker(line:)
     | TextAfterEndMarker(line:) -> Some(line)
-    FolderNotRead(..)
-    | FileNotRead(..)
-    | FileNotText
-    | BadMigrationName
-    | BadRepeatableName
-    | UnexpectedFolder
-    | SameTimestamp(..)
-    | MissingDownSection
-    | SameRepeatableNumber(..)
-    | DownSectionInRepeatable
-    | RepeatableWithoutTransaction
-    | MigrationFailed(..)
-    | MigrationNotRecorded(..)
-    | DatabaseStepFailed(..)
-    | BlockedByFailedRun(..)
-    | ChangedAfterApplied(..)
-    | AppliedFileMissing(..)
-    | OutOfOrder(..) -> None
+    MissingDownSection -> None
   }
 }
 
@@ -276,10 +292,16 @@ pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
 
 fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
   case error.reason {
+    DatabaseFault(reason) -> Some(database_reason_failure(reason))
+    FileFault(..) | FolderFault(..) | PlanFault(..) -> None
+  }
+}
+
+fn database_reason_failure(reason: DatabaseReason) -> DatabaseFailure {
+  case reason {
     MigrationFailed(failure:, ..)
     | MigrationNotRecorded(failure:)
-    | DatabaseStepFailed(failure:, ..) -> Some(failure)
-    _ -> None
+    | DatabaseStepFailed(failure:, ..) -> failure
   }
 }
 
@@ -332,7 +354,8 @@ fn reason_transaction_failure(
   error: MigrateError,
 ) -> Option(#(Transaction, DatabaseFailure)) {
   case error.reason {
-    MigrationFailed(transaction:, failure:) -> Some(#(transaction, failure))
+    DatabaseFault(MigrationFailed(transaction:, failure:)) ->
+      Some(#(transaction, failure))
     _ -> None
   }
 }

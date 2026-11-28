@@ -11,8 +11,8 @@ import dream_migrate/error.{
 import dream_migrate/error/messages.{
   database_step_error, locked_connection_error, migrate_error_to_error,
 }
-import dream_migrate/folder.{Folder, read_folder}
-import dream_migrate/plan.{plan_up}
+import dream_migrate/migration/folder.{Folder, read_folder}
+import dream_migrate/migration/plan.{plan_up}
 import dream_migrate/report.{Failed}
 import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{
@@ -72,6 +72,21 @@ pub fn tests() -> TestSuite {
           "test/fixtures/folders/broken_file/20260101000000-create_notes.sql",
         )
         |> or_fail_with("Expected the path of the broken file")
+      }),
+      it("names no line for a migration without a down section", fn() {
+        // Arrange
+        let path = "test/fixtures/folders/missing_down"
+
+        // Act
+        let found = read_folder(settings() |> folder(path))
+
+        // Assert
+        found
+        |> should
+        |> be_error()
+        |> extract_line_number()
+        |> be_none()
+        |> or_fail_with("Expected no line")
       }),
       it("names no line for a fault that is not inside a file", fn() {
         // Arrange

@@ -6,7 +6,7 @@ import dream_migrate/database.{
   type AppliedMigration, type HistoryRow, AppliedMigration, HistoryRow,
 }
 import dream_migrate/error.{InTransaction}
-import dream_migrate/folder.{
+import dream_migrate/migration/folder.{
   type Migration, type Repeatable, Migration, Repeatable,
 }
 import dream_migrate/report.{Applied, Up}

@@ -8,14 +8,14 @@
 
 import dream_errors.{type Error}
 import dream_migrate/error.{
-  type MigrateError, type Reason, type Transaction, BadMigrationName,
-  BadRepeatableName, DownSectionInRepeatable, FileNotRead, FileNotText,
-  FolderNotRead, InTransaction, MigrateError, MissingDownSection, NoTransaction,
-  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp,
-  UnexpectedFolder,
+  type FileReason, type MigrateError, type Transaction, BadMigrationName,
+  BadRepeatableName, DownSectionInRepeatable, FileFault, FileNotRead,
+  FileNotText, FolderFault, FolderNotRead, InTransaction, MigrateError,
+  MissingDownSection, NoTransaction, RepeatableWithoutTransaction,
+  SameRepeatableNumber, SameTimestamp, UnexpectedFolder,
 }
 import dream_migrate/error/messages.{migrate_error_to_error}
-import dream_migrate/file.{
+import dream_migrate/migration/file.{
   type MigrationFile, MigrationFile, parse_migration_file,
 }
 import dream_migrate/settings.{type Settings}
@@ -139,7 +139,7 @@ fn list_entries(path: String) -> Result(List(Entry), MigrateError) {
 }
 
 fn folder_not_read(path: String, reason: String) -> MigrateError {
-  MigrateError(path: Some(path), reason: FolderNotRead(reason))
+  MigrateError(path: Some(path), reason: FolderFault(FolderNotRead(reason)))
 }
 
 fn to_entry(entry: #(String, Bool)) -> Entry {
@@ -179,7 +179,7 @@ fn read_repeatable_folder_if_any(
 }
 
 fn unexpected_folder(path: String) -> MigrateError {
-  MigrateError(path: Some(path), reason: UnexpectedFolder)
+  MigrateError(path: Some(path), reason: FolderFault(UnexpectedFolder))
 }
 
 fn read_repeatable_folder(
@@ -210,7 +210,10 @@ fn read_migration(
   let path = folder <> "/" <> entry.name
   use #(created_at, name) <- try(
     migration_name_parts(entry.name)
-    |> replace_error(MigrateError(path: Some(path), reason: BadMigrationName)),
+    |> replace_error(MigrateError(
+      path: Some(path),
+      reason: FolderFault(BadMigrationName),
+    )),
   )
   use #(file, sha256) <- try(read_migration_file(path))
   use down <- try(down_sql(path, file, allow_missing_down))
@@ -235,7 +238,10 @@ fn down_sql(
     Some(down), _ -> Ok(Some(down))
     None, True -> Ok(None)
     None, False ->
-      Error(MigrateError(path: Some(path), reason: MissingDownSection))
+      Error(MigrateError(
+        path: Some(path),
+        reason: FileFault(MissingDownSection),
+      ))
   }
 }
 
@@ -246,7 +252,10 @@ fn read_repeatable(
   let path = folder <> "/" <> entry.name
   use #(number, name) <- try(
     repeatable_name_parts(entry.name)
-    |> replace_error(MigrateError(path: Some(path), reason: BadRepeatableName)),
+    |> replace_error(MigrateError(
+      path: Some(path),
+      reason: FolderFault(BadRepeatableName),
+    )),
   )
   use #(file, sha256) <- try(read_migration_file(path))
   use up <- try(repeatable_sql(path, file))
@@ -259,9 +268,15 @@ fn repeatable_sql(
 ) -> Result(String, MigrateError) {
   case file {
     MigrationFile(down: Some(..), ..) ->
-      Error(MigrateError(path: Some(path), reason: DownSectionInRepeatable))
+      Error(MigrateError(
+        path: Some(path),
+        reason: FolderFault(DownSectionInRepeatable),
+      ))
     MigrationFile(transaction: NoTransaction, ..) ->
-      Error(MigrateError(path: Some(path), reason: RepeatableWithoutTransaction))
+      Error(MigrateError(
+        path: Some(path),
+        reason: FolderFault(RepeatableWithoutTransaction),
+      ))
     MigrationFile(up:, down: None, transaction: InTransaction) -> Ok(up)
   }
 }
@@ -276,7 +291,10 @@ fn read_migration_file(
   )
   use text <- try(
     to_string(bytes)
-    |> replace_error(MigrateError(path: Some(path), reason: FileNotText)),
+    |> replace_error(MigrateError(
+      path: Some(path),
+      reason: FolderFault(FileNotText),
+    )),
   )
   use file <- try(
     parse_migration_file(text)
@@ -286,11 +304,11 @@ fn read_migration_file(
 }
 
 fn file_not_read(path: String, reason: String) -> MigrateError {
-  MigrateError(path: Some(path), reason: FileNotRead(reason))
+  MigrateError(path: Some(path), reason: FolderFault(FileNotRead(reason)))
 }
 
-fn file_reason(path: String, reason: Reason) -> MigrateError {
-  MigrateError(path: Some(path), reason:)
+fn file_reason(path: String, reason: FileReason) -> MigrateError {
+  MigrateError(path: Some(path), reason: FileFault(reason))
 }
 
 fn sha256(bytes: BitArray) -> String {
@@ -389,7 +407,7 @@ fn check_timestamps(
     [first, second, ..] if first.created_at == second.created_at ->
       Error(MigrateError(
         path: Some(second.path),
-        reason: SameTimestamp(other_path: first.path),
+        reason: FolderFault(SameTimestamp(other_path: first.path)),
       ))
     [_, ..rest] -> check_timestamps(rest) |> replace(migrations)
     [] -> Ok([])
@@ -405,7 +423,7 @@ fn check_numbers(
     [first, second, ..] if first.number == second.number ->
       Error(MigrateError(
         path: Some(second.path),
-        reason: SameRepeatableNumber(other_path: first.path),
+        reason: FolderFault(SameRepeatableNumber(other_path: first.path)),
       ))
     [_, ..rest] -> check_numbers(rest) |> replace(repeatables)
     [] -> Ok([])

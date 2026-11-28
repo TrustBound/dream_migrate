@@ -5,12 +5,7 @@ licences = ["MIT"]
 gleam = ">= 1.19.2"
 repository = { type = "github", user = "TrustBound", repo = "dream_migrate" }
 # The modules that are not part of the public API.
-internal_modules = [
-    "dream_migrate/file",
-    "dream_migrate/folder",
-    "dream_migrate/plan",
-    "dream_migrate/error/*",
-]
+internal_modules = ["dream_migrate/migration/*", "dream_migrate/error/*"]
 links = [
     { title = "Documentation", href = "https://hexdocs.pm/dream_migrate" },
     { title = "GitHub", href = "https://github.com/TrustBound/dream_migrate" },

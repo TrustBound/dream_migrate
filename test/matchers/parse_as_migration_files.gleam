@@ -1,5 +1,5 @@
-import dream_migrate/error.{type Reason}
-import dream_migrate/file.{type MigrationFile, parse_migration_file}
+import dream_migrate/error.{type FileReason}
+import dream_migrate/migration/file.{type MigrationFile, parse_migration_file}
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
@@ -30,17 +30,17 @@ fn parse_files(
 
 fn parse_named_file(
   file: #(String, String),
-) -> Result(MigrationFile, #(String, Reason)) {
+) -> Result(MigrationFile, #(String, FileReason)) {
   let #(name, text) = file
   parse_migration_file(text)
   |> map_error(name_reason(name, _))
 }
 
-fn name_reason(name: String, reason: Reason) -> #(String, Reason) {
+fn name_reason(name: String, reason: FileReason) -> #(String, FileReason) {
   #(name, reason)
 }
 
-fn parse_failure(name: String, reason: Reason) -> MatchResult(a) {
+fn parse_failure(name: String, reason: FileReason) -> MatchResult(a) {
   MatchFailed(AssertionFailure(
     operator: "parse_as_migration_files",
     message: "Expected every file to parse",

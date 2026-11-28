@@ -8,10 +8,12 @@ import dream_migrate/database.{
 }
 import dream_migrate/error.{
   type MigrateError, AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied,
-  MigrateError, OutOfOrder,
+  MigrateError, OutOfOrder, PlanFault,
 }
 import dream_migrate/error/messages.{migrate_error_to_error}
-import dream_migrate/folder.{type Folder, type Migration, type Repeatable}
+import dream_migrate/migration/folder.{
+  type Folder, type Migration, type Repeatable,
+}
 import dream_migrate/report.{
   Applied, Down, Failed, LockDown, Repair, Running, UnlockDown, Up,
 }
@@ -94,7 +96,7 @@ fn refuse_blocking_failure(
     [HistoryRow(id:, migration: Some(migration), ..), ..] ->
       Error(MigrateError(
         path: None,
-        reason: BlockedByFailedRun(history_id: id, migration:),
+        reason: PlanFault(BlockedByFailedRun(history_id: id, migration:)),
       ))
     _ -> Ok(Nil)
   }
@@ -120,10 +122,10 @@ fn check_hash(
     Ok(row) if row.sha256 != migration.sha256 ->
       Error(MigrateError(
         path: Some(migration.path),
-        reason: ChangedAfterApplied(
+        reason: PlanFault(ChangedAfterApplied(
           applied_sha256: row.sha256,
           file_sha256: migration.sha256,
-        ),
+        )),
       ))
     _ -> Ok(Nil)
   }
@@ -148,7 +150,10 @@ fn file_missing(row: AppliedMigration, folder: String) -> MigrateError {
   let name_with_timestamp = timestamp_digits(row.created_at) <> "-" <> row.name
   MigrateError(
     path: Some(folder <> "/" <> name_with_timestamp <> ".sql"),
-    reason: AppliedFileMissing(migration: name_with_timestamp, folder:),
+    reason: PlanFault(AppliedFileMissing(
+      migration: name_with_timestamp,
+      folder:,
+    )),
   )
 }
 
@@ -212,7 +217,7 @@ fn check_order_against(
     [first, ..], False ->
       Error(MigrateError(
         path: Some(first.path),
-        reason: OutOfOrder(newest_applied: newest.name),
+        reason: PlanFault(OutOfOrder(newest_applied: newest.name)),
       ))
     _, _ -> Ok(out_of_order)
   }

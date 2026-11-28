@@ -3,7 +3,8 @@
 
 import dream_migrate/error.{
   type DatabaseFailure, type MigrateError, type Transaction, DatabaseFailure,
-  MigrateError, MigrationFailed, MigrationNotRecorded, NoTransaction,
+  DatabaseFault, MigrateError, MigrationFailed, MigrationNotRecorded,
+  NoTransaction,
 }
 import gleam/option.{None, Some}
 
@@ -18,7 +19,7 @@ pub fn failed_migration(
 ) -> MigrateError {
   MigrateError(
     path: Some(path),
-    reason: MigrationFailed(
+    reason: DatabaseFault(MigrationFailed(
       transaction:,
       failure: DatabaseFailure(
         sql_state: Some(sql_state),
@@ -28,7 +29,7 @@ pub fn failed_migration(
         position: None,
         described: "ERROR " <> sql_state <> ": " <> message,
       ),
-    ),
+    )),
   )
 }
 
@@ -37,7 +38,7 @@ pub fn failed_migration(
 pub fn failed_migration_without_sql_state() -> MigrateError {
   MigrateError(
     path: Some(path),
-    reason: MigrationFailed(
+    reason: DatabaseFault(MigrationFailed(
       transaction: NoTransaction,
       failure: DatabaseFailure(
         sql_state: None,
@@ -47,7 +48,7 @@ pub fn failed_migration_without_sql_state() -> MigrateError {
         position: None,
         described: "ERROR: " <> message,
       ),
-    ),
+    )),
   )
 }
 
@@ -68,6 +69,6 @@ pub fn connection_refused() -> DatabaseFailure {
 pub fn not_recorded_migration() -> MigrateError {
   MigrateError(
     path: Some(path),
-    reason: MigrationNotRecorded(failure: connection_refused()),
+    reason: DatabaseFault(MigrationNotRecorded(failure: connection_refused())),
   )
 }

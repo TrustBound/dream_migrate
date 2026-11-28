@@ -5,7 +5,7 @@ import dream_migrate/error.{
   MissingEndMarker, MissingUpMarker, NoTransaction, TextAfterEndMarker,
   UnknownMarker,
 }
-import dream_migrate/file.{MigrationFile, parse_migration_file}
+import dream_migrate/migration/file.{MigrationFile, parse_migration_file}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, have_length, or_fail_with, should,
 }

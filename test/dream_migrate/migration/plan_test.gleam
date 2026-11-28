@@ -3,10 +3,10 @@
 import dream_migrate/database.{AppliedMigration, HistoryRow}
 import dream_migrate/error.{
   AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied, MigrateError,
-  OutOfOrder,
+  OutOfOrder, PlanFault,
 }
-import dream_migrate/folder.{Folder, Repeatable}
-import dream_migrate/plan.{UpPlan, is_down_locked, plan_up}
+import dream_migrate/migration/folder.{Folder, Repeatable}
+import dream_migrate/migration/plan.{UpPlan, is_down_locked, plan_up}
 import dream_migrate/report.{
   Failed, LockDown, Repair, RolledBack, Running, UnlockDown,
 }
@@ -133,7 +133,7 @@ pub fn tests() -> TestSuite {
           |> extract_cause()
           |> be_equal(MigrateError(
             path: Some("priv/migrations/20260101090000-create_widgets.sql"),
-            reason: OutOfOrder(newest_applied: "add_widget_color"),
+            reason: PlanFault(OutOfOrder(newest_applied: "add_widget_color")),
           ))
           |> or_fail_with("Expected create_widgets to be out of order")
         },
@@ -196,10 +196,10 @@ pub fn tests() -> TestSuite {
         |> extract_cause()
         |> be_equal(MigrateError(
           path: Some("priv/migrations/20260101090000-create_widgets.sql"),
-          reason: ChangedAfterApplied(
+          reason: PlanFault(ChangedAfterApplied(
             applied_sha256: "9999999999999999999999999999999999999999999999999999999999999999",
             file_sha256: "1111111111111111111111111111111111111111111111111111111111111111",
-          ),
+          )),
         ))
         |> or_fail_with("Expected the changed file with both hashes")
       }),
@@ -223,10 +223,10 @@ pub fn tests() -> TestSuite {
           |> extract_cause()
           |> be_equal(MigrateError(
             path: Some("priv/migrations/20260101090000-create_widgets.sql"),
-            reason: AppliedFileMissing(
+            reason: PlanFault(AppliedFileMissing(
               migration: "20260101090000-create_widgets",
               folder: "priv/migrations",
-            ),
+            )),
           ))
           |> or_fail_with("Expected the missing create_widgets file")
         },
@@ -261,10 +261,10 @@ pub fn tests() -> TestSuite {
         |> extract_cause()
         |> be_equal(MigrateError(
           path: None,
-          reason: BlockedByFailedRun(
+          reason: PlanFault(BlockedByFailedRun(
             history_id: 2,
             migration: "20260102090000-add_widget_color",
-          ),
+          )),
         ))
         |> or_fail_with("Expected the run to be blocked by row 2")
       }),
@@ -297,10 +297,10 @@ pub fn tests() -> TestSuite {
         |> extract_cause()
         |> be_equal(MigrateError(
           path: None,
-          reason: BlockedByFailedRun(
+          reason: PlanFault(BlockedByFailedRun(
             history_id: 2,
             migration: "20260102090000-add_widget_color",
-          ),
+          )),
         ))
         |> or_fail_with("Expected the run to stay blocked by row 2")
       }),
