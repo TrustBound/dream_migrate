@@ -2,6 +2,7 @@
 //// 100%.
 
 import dream_migrate/file_test
+import dream_migrate/folder_test
 import dream_test/coverage.{
   type CoverageConfig, json_path, minimum_percent, show_missing,
 }
@@ -12,7 +13,7 @@ import dream_test/runner.{
 }
 
 pub fn main() -> Nil {
-  runner.new([file_test.tests()])
+  runner.new([file_test.tests(), folder_test.tests()])
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])
   |> runner.coverage(coverage_config())

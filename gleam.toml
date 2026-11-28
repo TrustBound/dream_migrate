@@ -5,7 +5,7 @@ licences = ["MIT"]
 gleam = ">= 1.19.2"
 repository = { type = "github", user = "TrustBound", repo = "dream_migrate" }
 # The modules that are not part of the public API.
-internal_modules = ["dream_migrate/file"]
+internal_modules = ["dream_migrate/file", "dream_migrate/folder"]
 links = [
     { title = "Documentation", href = "https://hexdocs.pm/dream_migrate" },
     { title = "GitHub", href = "https://github.com/TrustBound/dream_migrate" },
@@ -13,6 +13,8 @@ links = [
 
 [dependencies]
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"
+gleam_crypto = ">= 1.0.0 and < 2.0.0"
+gleam_time = ">= 1.0.0 and < 2.0.0"
 
 [dev-dependencies]
 dream_test = ">= 3.0.0 and < 4.0.0"
