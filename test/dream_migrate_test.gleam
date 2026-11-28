@@ -1,8 +1,10 @@
 //// The test run. It measures the line coverage of `src` and fails below
 //// 100%.
 
+import dream_migrate/error_test
 import dream_migrate/file_test
 import dream_migrate/folder_test
+import dream_migrate/snippets_test
 import dream_test/coverage.{
   type CoverageConfig, json_path, minimum_percent, show_missing,
 }
@@ -13,7 +15,12 @@ import dream_test/runner.{
 }
 
 pub fn main() -> Nil {
-  runner.new([file_test.tests(), folder_test.tests()])
+  runner.new([
+    file_test.tests(),
+    folder_test.tests(),
+    error_test.tests(),
+    snippets_test.tests(),
+  ])
   |> progress_reporter(progress.new())
   |> results_reporters([bdd.new()])
   |> runner.coverage(coverage_config())

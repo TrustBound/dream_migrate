@@ -56,6 +56,9 @@ These are not dream_migrate vulnerabilities:
 ## Dependencies
 
 - **gleam_stdlib**
+- **gleam_crypto**: the sha256 of each migration file
+- **gleam_time**: the check that a migration timestamp is a real date and time
+- **dream_errors**: the shared error type of the Dream packages
 
 ## Questions?
 

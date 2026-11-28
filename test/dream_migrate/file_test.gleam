@@ -1,12 +1,11 @@
 //// Tests for reading the text of a migration file.
 
 import dream_migrate/error.{
-  EmptyDownSection, EmptyUpSection, MarkerOutOfPlace, MissingEndMarker,
-  MissingUpMarker, TextAfterEndMarker, UnknownMarker,
+  EmptyDownSection, EmptyUpSection, InTransaction, MarkerOutOfPlace,
+  MissingEndMarker, MissingUpMarker, NoTransaction, TextAfterEndMarker,
+  UnknownMarker,
 }
-import dream_migrate/file.{
-  InTransaction, MigrationFile, NoTransaction, parse_migration_file,
-}
+import dream_migrate/file.{MigrationFile, parse_migration_file}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, have_length, or_fail_with, should,
 }

@@ -8,8 +8,9 @@
 //// up line and after the end line.
 
 import dream_migrate/error.{
-  type Reason, EmptyDownSection, EmptyUpSection, MarkerOutOfPlace,
-  MissingEndMarker, MissingUpMarker, TextAfterEndMarker, UnknownMarker,
+  type Reason, type Transaction, EmptyDownSection, EmptyUpSection, InTransaction,
+  MarkerOutOfPlace, MissingEndMarker, MissingUpMarker, NoTransaction,
+  TextAfterEndMarker, UnknownMarker,
 }
 import gleam/list.{reverse}
 import gleam/option.{type Option, None, Some}
@@ -26,15 +27,6 @@ pub type MigrationFile {
     /// Whether the SQL runs inside a transaction.
     transaction: Transaction,
   )
-}
-
-/// Whether the SQL of a migration runs inside a transaction.
-pub type Transaction {
-  /// The SQL runs inside one transaction. This is the default.
-  InTransaction
-  /// The SQL runs outside a transaction. The up line of the file is
-  /// `--- migration:up:disable_transaction`.
-  NoTransaction
 }
 
 const up_marker = "--- migration:up"

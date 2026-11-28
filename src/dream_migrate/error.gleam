@@ -1,15 +1,69 @@
 //// The errors of Dream Migrate.
+////
+//// A failure is a `dream_errors.Error(MigrateError)`. The dream_errors
+//// variant says what kind of failure it is: `Invalid` for a migration file
+//// or folder that breaks a rule, `Failed` for a file or folder that cannot
+//// be read. The `MigrateError` cause keeps the path and the exact reason.
+//// The accessors of this module read the details in one call:
+////
+//// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
+//// ```gleam
+//// import dream_errors.{type Error}
+//// import dream_migrate/error.{type MigrateError, line_number, migration_path}
+//// import gleam/int.{to_string}
+//// import gleam/option.{Some}
+////
+//// /// Where a migration needs a fix, for a log line.
+//// pub fn fault_location(error: Error(MigrateError)) -> String {
+////   case migration_path(error), line_number(error) {
+////     Some(path), Some(line) -> path <> " line " <> to_string(line)
+////     Some(path), _ -> path
+////     _, _ -> "no migration file"
+////   }
+//// }
+//// ```
 
-import gleam/option.{type Option}
+import dream_errors.{type Error, cause}
+import gleam/option.{type Option, None, Some, map, then}
 
 /// Everything that is known about a failure of Dream Migrate.
 pub type MigrateError {
   MigrateError(
-    /// The path of the file or the folder that the failure belongs to, if
-    /// any.
-    path: Option(String),
+    /// The path of the migration file, or of the migration folder, that the
+    /// failure belongs to.
+    path: String,
     /// What went wrong.
     reason: Reason,
+  )
+}
+
+/// Whether the SQL of a migration runs inside a transaction.
+pub type Transaction {
+  /// The SQL runs inside one transaction. This is the default.
+  InTransaction
+  /// The SQL runs outside a transaction. The up line of the file is
+  /// `--- migration:up:disable_transaction`.
+  NoTransaction
+}
+
+/// What the database said about a statement that it refused. A database
+/// module of Dream Migrate fills it from the error of its driver.
+pub type DatabaseFailure {
+  DatabaseFailure(
+    /// The SQLSTATE code, for example `"25001"`, if the database sent one.
+    sql_state: Option(String),
+    /// The message of the database.
+    message: String,
+    /// The detail of the database, if any.
+    detail: Option(String),
+    /// The hint of the database, if any.
+    hint: Option(String),
+    /// The position in the SQL where the fault is, counted in characters
+    /// from 1, if the database sent one.
+    position: Option(Int),
+    /// The whole failure as one line of text, for logs.
+    described: String,
   )
 }
 
@@ -65,8 +119,177 @@ pub type Reason {
   /// A repeatable file has a down section. A repeatable file is never
   /// reverted.
   DownSectionInRepeatable
+  /// The database refused the SQL of a migration. `transaction` says
+  /// whether the SQL ran inside a transaction.
+  MigrationFailed(transaction: Transaction, failure: DatabaseFailure)
   /// A repeatable file has the up line
   /// `--- migration:up:disable_transaction`. A repeatable file always runs
   /// in its own transaction.
   RepeatableWithoutTransaction
+}
+
+/// The path of the migration file, or of the migration folder, that the
+/// error belongs to. `None` for an error that has no cause.
+///
+/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError, line_number, migration_path}
+/// import gleam/int.{to_string}
+/// import gleam/option.{Some}
+///
+/// /// Where a migration needs a fix, for a log line.
+/// pub fn fault_location(error: Error(MigrateError)) -> String {
+///   case migration_path(error), line_number(error) {
+///     Some(path), Some(line) -> path <> " line " <> to_string(line)
+///     Some(path), _ -> path
+///     _, _ -> "no migration file"
+///   }
+/// }
+/// ```
+pub fn migration_path(error: Error(MigrateError)) -> Option(String) {
+  cause(error)
+  |> map(error_path)
+}
+
+fn error_path(error: MigrateError) -> String {
+  error.path
+}
+
+/// The line of the migration file where the fault is, counted from 1, for
+/// a file that breaks the file format. `None` for every other error.
+///
+/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError, line_number, migration_path}
+/// import gleam/int.{to_string}
+/// import gleam/option.{Some}
+///
+/// /// Where a migration needs a fix, for a log line.
+/// pub fn fault_location(error: Error(MigrateError)) -> String {
+///   case migration_path(error), line_number(error) {
+///     Some(path), Some(line) -> path <> " line " <> to_string(line)
+///     Some(path), _ -> path
+///     _, _ -> "no migration file"
+///   }
+/// }
+/// ```
+pub fn line_number(error: Error(MigrateError)) -> Option(Int) {
+  cause(error)
+  |> then(reason_line)
+}
+
+fn reason_line(error: MigrateError) -> Option(Int) {
+  case error.reason {
+    MissingUpMarker(line:)
+    | UnknownMarker(line:, ..)
+    | MarkerOutOfPlace(line:, ..)
+    | EmptyUpSection(line:)
+    | EmptyDownSection(line:)
+    | MissingEndMarker(line:)
+    | TextAfterEndMarker(line:) -> Some(line)
+    FolderNotRead(..)
+    | FileNotRead(..)
+    | FileNotText
+    | BadMigrationName
+    | BadRepeatableName
+    | UnexpectedFolder
+    | SameTimestamp(..)
+    | MissingDownSection
+    | SameRepeatableNumber(..)
+    | DownSectionInRepeatable
+    | RepeatableWithoutTransaction
+    | MigrationFailed(..) -> None
+  }
+}
+
+/// What the database said, for a migration that the database refused.
+/// `None` for every other error.
+///
+/// ### Read the SQLSTATE of a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failed_sql_state.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{
+///   type DatabaseFailure, type MigrateError, database_failure,
+/// }
+/// import gleam/option.{type Option, then}
+///
+/// /// The SQLSTATE of a migration that the database refused.
+/// pub fn failed_sql_state(error: Error(MigrateError)) -> Option(String) {
+///   database_failure(error)
+///   |> then(sql_state)
+/// }
+///
+/// fn sql_state(failure: DatabaseFailure) -> Option(String) {
+///   failure.sql_state
+/// }
+/// ```
+pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
+  cause(error)
+  |> then(reason_failure)
+}
+
+fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
+  case error.reason {
+    MigrationFailed(failure:, ..) -> Some(failure)
+    _ -> None
+  }
+}
+
+/// The SQLSTATE that PostgreSQL gives a statement that cannot run inside a
+/// transaction block, `active_sql_transaction`.
+const active_sql_transaction = "25001"
+
+const split_hint_text =
+  "This file runs outside a transaction and holds more than one statement. Put each statement in its own file."
+
+/// What to do about a migration that runs outside a transaction and holds
+/// more than one statement. The database runs such a file as one
+/// transaction block, so a statement like `CREATE INDEX CONCURRENTLY`
+/// fails with SQLSTATE 25001. The hint says to put each statement in its
+/// own file. `None` for every other error.
+///
+/// ### Show the split hint with the message <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failure_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error, message}
+/// import dream_migrate/error.{type MigrateError, split_hint}
+/// import gleam/option.{None, Some}
+///
+/// /// The text that a developer reads for a failed migration, with the hint
+/// /// to split the file when there is one.
+/// pub fn failure_text(error: Error(MigrateError)) -> String {
+///   case split_hint(error) {
+///     Some(hint) -> message(error) <> "\n" <> hint
+///     None -> message(error)
+///   }
+/// }
+/// ```
+pub fn split_hint(error: Error(MigrateError)) -> Option(String) {
+  case database_failure_of(error) {
+    Some(#(NoTransaction, DatabaseFailure(sql_state: Some(sql_state), ..)))
+      if sql_state == active_sql_transaction
+    -> Some(split_hint_text)
+    _ -> None
+  }
+}
+
+fn database_failure_of(
+  error: Error(MigrateError),
+) -> Option(#(Transaction, DatabaseFailure)) {
+  cause(error)
+  |> then(reason_transaction_failure)
+}
+
+fn reason_transaction_failure(
+  error: MigrateError,
+) -> Option(#(Transaction, DatabaseFailure)) {
+  case error.reason {
+    MigrationFailed(transaction:, failure:) -> Some(#(transaction, failure))
+    _ -> None
+  }
 }

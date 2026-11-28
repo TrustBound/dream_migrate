@@ -2,11 +2,10 @@
 
 import dream_migrate/error.{
   BadMigrationName, BadRepeatableName, DownSectionInRepeatable, FileNotRead,
-  FileNotText, FolderNotRead, MarkerOutOfPlace, MigrateError, MissingDownSection,
-  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp,
-  UnexpectedFolder,
+  FileNotText, FolderNotRead, InTransaction, MarkerOutOfPlace, MigrateError,
+  MissingDownSection, NoTransaction, RepeatableWithoutTransaction,
+  SameRepeatableNumber, SameTimestamp, UnexpectedFolder,
 }
-import dream_migrate/file.{InTransaction, NoTransaction}
 import dream_migrate/folder.{Folder, Migration, Repeatable, read_folder}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, have_length, or_fail_with, should,
@@ -15,6 +14,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/unreadable_folder.{unreadable_folder}
 import gleam/option.{None, Some}
+import matchers/extract_cause.{extract_cause}
 import matchers/extract_migrations.{extract_migrations}
 
 pub fn tests() -> TestSuite {
@@ -152,8 +152,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some("test/fixtures/folders/missing"),
+          path: "test/fixtures/folders/missing",
           reason: FolderNotRead("enoent"),
         ))
         |> or_fail_with("Expected the folder to be named as not found")
@@ -169,10 +170,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/same_timestamp/20260101000000-create_users.sql",
-          ),
+          path: "test/fixtures/folders/same_timestamp/20260101000000-create_users.sql",
           reason: SameTimestamp(
             other_path: "test/fixtures/folders/same_timestamp/20260101000000-create_notes.sql",
           ),
@@ -190,10 +190,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/name_without_timestamp/create_notes.sql",
-          ),
+          path: "test/fixtures/folders/name_without_timestamp/create_notes.sql",
           reason: BadMigrationName,
         ))
         |> or_fail_with("Expected a bad migration name")
@@ -209,10 +208,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/name_with_capitals/20260101000000-Create_Notes.sql",
-          ),
+          path: "test/fixtures/folders/name_with_capitals/20260101000000-Create_Notes.sql",
           reason: BadMigrationName,
         ))
         |> or_fail_with("Expected a bad migration name")
@@ -228,10 +226,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/name_with_hyphen/20260101000000-create-notes.sql",
-          ),
+          path: "test/fixtures/folders/name_with_hyphen/20260101000000-create-notes.sql",
           reason: BadMigrationName,
         ))
         |> or_fail_with("Expected a bad migration name")
@@ -247,10 +244,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/name_with_impossible_date/20261301000000-create_notes.sql",
-          ),
+          path: "test/fixtures/folders/name_with_impossible_date/20261301000000-create_notes.sql",
           reason: BadMigrationName,
         ))
         |> or_fail_with("Expected a bad migration name")
@@ -266,10 +262,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/name_with_short_timestamp/20260101-create_notes.sql",
-          ),
+          path: "test/fixtures/folders/name_with_short_timestamp/20260101-create_notes.sql",
           reason: BadMigrationName,
         ))
         |> or_fail_with("Expected a bad migration name")
@@ -285,10 +280,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/name_without_sql_extension/20260101000000-create_notes.txt",
-          ),
+          path: "test/fixtures/folders/name_without_sql_extension/20260101000000-create_notes.txt",
           reason: BadMigrationName,
         ))
         |> or_fail_with("Expected a bad migration name")
@@ -304,10 +298,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/missing_down/20260101000000-create_notes.sql",
-          ),
+          path: "test/fixtures/folders/missing_down/20260101000000-create_notes.sql",
           reason: MissingDownSection,
         ))
         |> or_fail_with("Expected a missing down section")
@@ -323,10 +316,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/broken_file/20260101000000-create_notes.sql",
-          ),
+          path: "test/fixtures/folders/broken_file/20260101000000-create_notes.sql",
           reason: MarkerOutOfPlace(line: 3, marker: "--- migration:up"),
         ))
         |> or_fail_with("Expected the file and line 3")
@@ -342,10 +334,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/not_text/20260101000000-create_notes.sql",
-          ),
+          path: "test/fixtures/folders/not_text/20260101000000-create_notes.sql",
           reason: FileNotText,
         ))
         |> or_fail_with("Expected a file that is not text")
@@ -361,10 +352,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "build/fixtures/unreadable/20260101000000-create_notes.sql",
-          ),
+          path: "build/fixtures/unreadable/20260101000000-create_notes.sql",
           reason: FileNotRead("eacces"),
         ))
         |> or_fail_with("Expected a file that cannot be read")
@@ -380,8 +370,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some("test/fixtures/folders/unexpected_folder/archive"),
+          path: "test/fixtures/folders/unexpected_folder/archive",
           reason: UnexpectedFolder,
         ))
         |> or_fail_with("Expected the archive folder to be refused")
@@ -399,10 +390,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/repeatable_with_same_number/repeatable/1_widget_sizes.sql",
-          ),
+          path: "test/fixtures/folders/repeatable_with_same_number/repeatable/1_widget_sizes.sql",
           reason: SameRepeatableNumber(
             other_path: "test/fixtures/folders/repeatable_with_same_number/repeatable/1_widget_kinds.sql",
           ),
@@ -420,10 +410,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/repeatable_with_down/repeatable/1_widget_kinds.sql",
-          ),
+          path: "test/fixtures/folders/repeatable_with_down/repeatable/1_widget_kinds.sql",
           reason: DownSectionInRepeatable,
         ))
         |> or_fail_with("Expected a down section in a repeatable file")
@@ -439,10 +428,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/repeatable_with_bad_name/repeatable/widget_kinds.sql",
-          ),
+          path: "test/fixtures/folders/repeatable_with_bad_name/repeatable/widget_kinds.sql",
           reason: BadRepeatableName,
         ))
         |> or_fail_with("Expected a bad repeatable name")
@@ -458,10 +446,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/repeatable_without_transaction/repeatable/1_widget_kinds.sql",
-          ),
+          path: "test/fixtures/folders/repeatable_without_transaction/repeatable/1_widget_kinds.sql",
           reason: RepeatableWithoutTransaction,
         ))
         |> or_fail_with("Expected a repeatable file outside a transaction")
@@ -477,10 +464,9 @@ pub fn tests() -> TestSuite {
         folder
         |> should
         |> be_error()
+        |> extract_cause()
         |> be_equal(MigrateError(
-          path: Some(
-            "test/fixtures/folders/repeatable_with_folder/repeatable/old",
-          ),
+          path: "test/fixtures/folders/repeatable_with_folder/repeatable/old",
           reason: UnexpectedFolder,
         ))
         |> or_fail_with("Expected the old folder to be refused")
