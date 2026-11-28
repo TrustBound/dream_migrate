@@ -17,3 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reading a migration folder: migration files in timestamp order, the
   `repeatable` folder in number order, and the lowercase sha256 of each
   file. A broken file is refused with its path and line.
+- `dream_migrate/settings`: `settings()` and its pipe setters `folder`,
+  `lock_timeout_milliseconds`, `statement_timeout_milliseconds`,
+  `allow_out_of_order`, `accept_changed_files`, `allow_locked_down`,
+  `lock_down` and `allow_missing_down`.

@@ -5,13 +5,19 @@ import dream_errors.{Failed, Invalid, NotFound}
 import dream_migrate/error.{
   BadMigrationName, InTransaction, MarkerOutOfPlace, MigrateError, NoTransaction,
 }
+import dream_migrate/settings.{Settings}
 import dream_test/matchers.{be_equal, be_none, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/failed_migration.{failed_migration}
+import snippets/app_settings.{app_settings}
+import snippets/emergency_settings.{
+  forward_only_settings, hotfix_settings, revert_settings,
+}
 import snippets/failed_sql_state.{failed_sql_state}
 import snippets/failure_text.{failure_text}
 import snippets/fault_location.{fault_location}
+import snippets/production_settings.{production_settings}
 
 pub fn tests() -> TestSuite {
   describe("the code of the docs", [
@@ -127,6 +133,103 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal("refused")
         |> or_fail_with("Expected the message only")
+      }),
+    ]),
+    group("choosing settings", [
+      it("keeps the folder and the timeouts of an app", fn() {
+        // Act
+        let chosen = app_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(Settings(
+          folder: "db/migrations",
+          lock_timeout_milliseconds: 10_000,
+          statement_timeout_milliseconds: 900_000,
+          allow_out_of_order: False,
+          accept_changed_files: False,
+          allow_locked_down: False,
+          lock_down: False,
+          allow_missing_down: False,
+        ))
+        |> or_fail_with("Expected the settings of app_settings")
+      }),
+      it("locks down a production database", fn() {
+        // Act
+        let chosen = production_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(Settings(
+          folder: "priv/migrations",
+          lock_timeout_milliseconds: 60_000,
+          statement_timeout_milliseconds: 0,
+          allow_out_of_order: False,
+          accept_changed_files: False,
+          allow_locked_down: False,
+          lock_down: True,
+          allow_missing_down: False,
+        ))
+        |> or_fail_with("Expected the settings of production_settings")
+      }),
+      it("lets a hotfix run out of order", fn() {
+        // Act
+        let chosen = hotfix_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(Settings(
+          folder: "priv/migrations",
+          lock_timeout_milliseconds: 60_000,
+          statement_timeout_milliseconds: 0,
+          allow_out_of_order: True,
+          accept_changed_files: False,
+          allow_locked_down: False,
+          lock_down: False,
+          allow_missing_down: False,
+        ))
+        |> or_fail_with("Expected the settings of hotfix_settings")
+      }),
+      it("reverts a changed migration on a locked database", fn() {
+        // Act
+        let chosen = revert_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(Settings(
+          folder: "priv/migrations",
+          lock_timeout_milliseconds: 60_000,
+          statement_timeout_milliseconds: 0,
+          allow_out_of_order: False,
+          accept_changed_files: True,
+          allow_locked_down: True,
+          lock_down: False,
+          allow_missing_down: False,
+        ))
+        |> or_fail_with("Expected the settings of revert_settings")
+      }),
+      it("reads migrations without a down section", fn() {
+        // Act
+        let chosen = forward_only_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(Settings(
+          folder: "priv/migrations",
+          lock_timeout_milliseconds: 60_000,
+          statement_timeout_milliseconds: 0,
+          allow_out_of_order: False,
+          accept_changed_files: False,
+          allow_locked_down: False,
+          lock_down: False,
+          allow_missing_down: True,
+        ))
+        |> or_fail_with("Expected the settings of forward_only_settings")
       }),
     ]),
   ])

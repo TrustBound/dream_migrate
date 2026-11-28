@@ -7,6 +7,7 @@ import dream_migrate/error.{
   SameRepeatableNumber, SameTimestamp, UnexpectedFolder,
 }
 import dream_migrate/folder.{Folder, Migration, Repeatable, read_folder}
+import dream_migrate/settings.{allow_missing_down, folder, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, have_length, or_fail_with, should,
 }
@@ -27,10 +28,10 @@ pub fn tests() -> TestSuite {
           let path = "test/fixtures/folders/good"
 
           // Act
-          let folder = read_folder(path, allow_missing_down: False)
+          let found = read_folder(settings() |> folder(path))
 
           // Assert
-          folder
+          found
           |> should
           |> be_ok()
           |> be_equal(
@@ -90,10 +91,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/empty"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_ok()
         |> be_equal(Folder(migrations: [], repeatables: []))
@@ -104,10 +105,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/sample_migrations"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_ok()
         |> extract_migrations()
@@ -119,10 +120,11 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing_down"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: True)
+        let found =
+          read_folder(settings() |> folder(path) |> allow_missing_down)
 
         // Assert
-        folder
+        found
         |> should
         |> be_ok()
         |> extract_migrations()
@@ -146,10 +148,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -164,10 +166,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/same_timestamp"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -184,10 +186,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_without_timestamp"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -202,10 +204,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_with_capitals"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -220,10 +222,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_with_hyphen"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -238,10 +240,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_with_impossible_date"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -256,10 +258,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_with_short_timestamp"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -274,10 +276,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_without_sql_extension"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -292,10 +294,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing_down"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -310,10 +312,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -328,10 +330,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/not_text"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -346,10 +348,10 @@ pub fn tests() -> TestSuite {
         let path = unreadable_folder()
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -364,10 +366,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/unexpected_folder"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -384,10 +386,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_same_number"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -404,10 +406,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_down"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -422,10 +424,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_bad_name"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -440,10 +442,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_without_transaction"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()
@@ -458,10 +460,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_folder"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_cause()

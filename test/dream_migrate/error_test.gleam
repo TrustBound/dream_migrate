@@ -4,6 +4,7 @@
 import dream_migrate/error.{DatabaseFailure, InTransaction, NoTransaction}
 import dream_migrate/error/messages.{migrate_error_to_error}
 import dream_migrate/folder.{read_folder}
+import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_none, be_some, or_fail_with, should,
 }
@@ -29,10 +30,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_line_number()
@@ -45,10 +46,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_migration_path()
@@ -63,10 +64,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/same_timestamp"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_line_number()
@@ -80,10 +81,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_kind_name()
@@ -95,10 +96,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_kind_name()
@@ -110,10 +111,10 @@ pub fn tests() -> TestSuite {
         let path = unreadable_folder()
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_kind_name()
@@ -161,10 +162,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_database_failure()
@@ -235,10 +236,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_split_hint()
@@ -264,10 +265,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_without_up_marker"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -283,10 +284,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_unknown_marker"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -302,10 +303,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -321,10 +322,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_empty_up"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -340,10 +341,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_empty_down"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -359,10 +360,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_without_end_marker"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -378,10 +379,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_text_after_end"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -397,10 +398,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -416,10 +417,10 @@ pub fn tests() -> TestSuite {
         let path = unreadable_folder()
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -435,10 +436,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/not_text"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -454,10 +455,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_with_capitals"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -473,10 +474,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_bad_name"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -492,10 +493,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/unexpected_folder"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -511,10 +512,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/same_timestamp"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -530,10 +531,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_same_number"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -563,10 +564,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing_down"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -582,10 +583,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_down"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()
@@ -601,10 +602,10 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_without_transaction"
 
         // Act
-        let folder = read_folder(path, allow_missing_down: False)
+        let found = read_folder(settings() |> folder(path))
 
         // Assert
-        folder
+        found
         |> should
         |> be_error()
         |> extract_message()

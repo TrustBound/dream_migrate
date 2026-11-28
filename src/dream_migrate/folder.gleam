@@ -18,6 +18,7 @@ import dream_migrate/error/messages.{migrate_error_to_error}
 import dream_migrate/file.{
   type MigrationFile, MigrationFile, parse_migration_file,
 }
+import dream_migrate/settings.{type Settings}
 import gleam/bit_array.{base16_encode, to_string}
 import gleam/bool.{guard}
 import gleam/crypto.{Sha256, hash}
@@ -94,14 +95,11 @@ const timestamp_length = 14
 /// The longest name that the `name` column of `_migrations` holds.
 const longest_name = 255
 
-/// Reads the migration folder at `path`. With `allow_missing_down`, a
-/// migration file without a down section is read. Without it, such a file
-/// is refused.
-pub fn read_folder(
-  path: String,
-  allow_missing_down allow_missing_down: Bool,
-) -> Result(Folder, Error(MigrateError)) {
-  read_folder_files(path, allow_missing_down)
+/// Reads the migration folder of `settings`. A migration file without a
+/// down section is refused, unless the settings allow missing down
+/// sections.
+pub fn read_folder(settings: Settings) -> Result(Folder, Error(MigrateError)) {
+  read_folder_files(settings.folder, settings.allow_missing_down)
   |> map_error(migrate_error_to_error)
 }
 

@@ -1,0 +1,322 @@
+//// The settings of Dream Migrate. Start from `settings()`, and change it
+//// with the setters in a pipe. An on/off setter takes no value: calling it
+//// turns the setting on.
+////
+//// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
+//// ```gleam
+//// import dream_migrate/settings.{
+////   type Settings, folder, lock_timeout_milliseconds, settings,
+////   statement_timeout_milliseconds,
+//// }
+////
+//// /// The settings of an app that keeps its migrations in `db/migrations`,
+//// /// waits 10 seconds at most for a lock, and stops a statement after 15
+//// /// minutes.
+//// pub fn app_settings() -> Settings {
+////   settings()
+////   |> folder("db/migrations")
+////   |> lock_timeout_milliseconds(10_000)
+////   |> statement_timeout_milliseconds(900_000)
+//// }
+//// ```
+
+/// How Dream Migrate reads and applies migrations.
+pub type Settings {
+  Settings(
+    /// The migration folder.
+    folder: String,
+    /// How long to wait for a lock before giving up, in milliseconds.
+    lock_timeout_milliseconds: Int,
+    /// How long a statement may run before it is stopped, in milliseconds.
+    /// `0` means no limit.
+    statement_timeout_milliseconds: Int,
+    /// Whether a pending migration older than the newest applied one may
+    /// run.
+    allow_out_of_order: Bool,
+    /// Whether down may revert a migration whose file changed after it was
+    /// applied.
+    accept_changed_files: Bool,
+    /// Whether down may run while down is locked.
+    allow_locked_down: Bool,
+    /// Whether to lock down after the migrations are applied.
+    lock_down: Bool,
+    /// Whether a migration file may have no down section.
+    allow_missing_down: Bool,
+  )
+}
+
+/// The default settings: the folder `priv/migrations`, a lock timeout of
+/// 60 seconds, no statement timeout, and every on/off setting off.
+///
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, folder, lock_timeout_milliseconds, settings,
+///   statement_timeout_milliseconds,
+/// }
+///
+/// /// The settings of an app that keeps its migrations in `db/migrations`,
+/// /// waits 10 seconds at most for a lock, and stops a statement after 15
+/// /// minutes.
+/// pub fn app_settings() -> Settings {
+///   settings()
+///   |> folder("db/migrations")
+///   |> lock_timeout_milliseconds(10_000)
+///   |> statement_timeout_milliseconds(900_000)
+/// }
+/// ```
+pub fn settings() -> Settings {
+  Settings(
+    folder: "priv/migrations",
+    lock_timeout_milliseconds: 60_000,
+    statement_timeout_milliseconds: 0,
+    allow_out_of_order: False,
+    accept_changed_files: False,
+    allow_locked_down: False,
+    lock_down: False,
+    allow_missing_down: False,
+  )
+}
+
+/// Reads migrations from the folder at `path`.
+///
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, folder, lock_timeout_milliseconds, settings,
+///   statement_timeout_milliseconds,
+/// }
+///
+/// /// The settings of an app that keeps its migrations in `db/migrations`,
+/// /// waits 10 seconds at most for a lock, and stops a statement after 15
+/// /// minutes.
+/// pub fn app_settings() -> Settings {
+///   settings()
+///   |> folder("db/migrations")
+///   |> lock_timeout_milliseconds(10_000)
+///   |> statement_timeout_milliseconds(900_000)
+/// }
+/// ```
+pub fn folder(current: Settings, path: String) -> Settings {
+  Settings(..current, folder: path)
+}
+
+/// Waits at most `milliseconds` for a lock before giving up.
+///
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, folder, lock_timeout_milliseconds, settings,
+///   statement_timeout_milliseconds,
+/// }
+///
+/// /// The settings of an app that keeps its migrations in `db/migrations`,
+/// /// waits 10 seconds at most for a lock, and stops a statement after 15
+/// /// minutes.
+/// pub fn app_settings() -> Settings {
+///   settings()
+///   |> folder("db/migrations")
+///   |> lock_timeout_milliseconds(10_000)
+///   |> statement_timeout_milliseconds(900_000)
+/// }
+/// ```
+pub fn lock_timeout_milliseconds(
+  current: Settings,
+  milliseconds: Int,
+) -> Settings {
+  Settings(..current, lock_timeout_milliseconds: milliseconds)
+}
+
+/// Stops a statement that runs longer than `milliseconds`. `0` means no
+/// limit.
+///
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, folder, lock_timeout_milliseconds, settings,
+///   statement_timeout_milliseconds,
+/// }
+///
+/// /// The settings of an app that keeps its migrations in `db/migrations`,
+/// /// waits 10 seconds at most for a lock, and stops a statement after 15
+/// /// minutes.
+/// pub fn app_settings() -> Settings {
+///   settings()
+///   |> folder("db/migrations")
+///   |> lock_timeout_milliseconds(10_000)
+///   |> statement_timeout_milliseconds(900_000)
+/// }
+/// ```
+pub fn statement_timeout_milliseconds(
+  current: Settings,
+  milliseconds: Int,
+) -> Settings {
+  Settings(..current, statement_timeout_milliseconds: milliseconds)
+}
+
+/// Runs a pending migration that is older than the newest applied one. Its
+/// history row records that it ran out of order.
+///
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
+///   allow_out_of_order, settings,
+/// }
+///
+/// /// The settings of a hotfix that reaches production before older
+/// /// migrations: it runs out of order, and every use is recorded.
+/// pub fn hotfix_settings() -> Settings {
+///   settings()
+///   |> allow_out_of_order
+/// }
+///
+/// /// The settings to revert a migration on a locked database after its file
+/// /// changed.
+/// pub fn revert_settings() -> Settings {
+///   settings()
+///   |> allow_locked_down
+///   |> accept_changed_files
+/// }
+///
+/// /// The settings of an app whose migrations need no down section.
+/// pub fn forward_only_settings() -> Settings {
+///   settings()
+///   |> allow_missing_down
+/// }
+/// ```
+pub fn allow_out_of_order(current: Settings) -> Settings {
+  Settings(..current, allow_out_of_order: True)
+}
+
+/// Lets down revert a migration whose file changed after it was applied.
+/// Applying and validating always refuse a changed file.
+///
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
+///   allow_out_of_order, settings,
+/// }
+///
+/// /// The settings of a hotfix that reaches production before older
+/// /// migrations: it runs out of order, and every use is recorded.
+/// pub fn hotfix_settings() -> Settings {
+///   settings()
+///   |> allow_out_of_order
+/// }
+///
+/// /// The settings to revert a migration on a locked database after its file
+/// /// changed.
+/// pub fn revert_settings() -> Settings {
+///   settings()
+///   |> allow_locked_down
+///   |> accept_changed_files
+/// }
+///
+/// /// The settings of an app whose migrations need no down section.
+/// pub fn forward_only_settings() -> Settings {
+///   settings()
+///   |> allow_missing_down
+/// }
+/// ```
+pub fn accept_changed_files(current: Settings) -> Settings {
+  Settings(..current, accept_changed_files: True)
+}
+
+/// Lets down run while down is locked. Down stays locked after it.
+///
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
+///   allow_out_of_order, settings,
+/// }
+///
+/// /// The settings of a hotfix that reaches production before older
+/// /// migrations: it runs out of order, and every use is recorded.
+/// pub fn hotfix_settings() -> Settings {
+///   settings()
+///   |> allow_out_of_order
+/// }
+///
+/// /// The settings to revert a migration on a locked database after its file
+/// /// changed.
+/// pub fn revert_settings() -> Settings {
+///   settings()
+///   |> allow_locked_down
+///   |> accept_changed_files
+/// }
+///
+/// /// The settings of an app whose migrations need no down section.
+/// pub fn forward_only_settings() -> Settings {
+///   settings()
+///   |> allow_missing_down
+/// }
+/// ```
+pub fn allow_locked_down(current: Settings) -> Settings {
+  Settings(..current, allow_locked_down: True)
+}
+
+/// Locks down after the migrations are applied, for a production
+/// database.
+///
+/// ### Settings for a production deploy <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/production_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{type Settings, lock_down, settings}
+///
+/// /// The settings of a production deploy: down is locked once the
+/// /// migrations are applied.
+/// pub fn production_settings() -> Settings {
+///   settings()
+///   |> lock_down
+/// }
+/// ```
+pub fn lock_down(current: Settings) -> Settings {
+  Settings(..current, lock_down: True)
+}
+
+/// Reads a migration file that has no down section. Such a migration
+/// cannot be reverted.
+///
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{
+///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
+///   allow_out_of_order, settings,
+/// }
+///
+/// /// The settings of a hotfix that reaches production before older
+/// /// migrations: it runs out of order, and every use is recorded.
+/// pub fn hotfix_settings() -> Settings {
+///   settings()
+///   |> allow_out_of_order
+/// }
+///
+/// /// The settings to revert a migration on a locked database after its file
+/// /// changed.
+/// pub fn revert_settings() -> Settings {
+///   settings()
+///   |> allow_locked_down
+///   |> accept_changed_files
+/// }
+///
+/// /// The settings of an app whose migrations need no down section.
+/// pub fn forward_only_settings() -> Settings {
+///   settings()
+///   |> allow_missing_down
+/// }
+/// ```
+pub fn allow_missing_down(current: Settings) -> Settings {
+  Settings(..current, allow_missing_down: True)
+}

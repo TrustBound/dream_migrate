@@ -4,6 +4,7 @@
 import dream_migrate/error_test
 import dream_migrate/file_test
 import dream_migrate/folder_test
+import dream_migrate/settings_test
 import dream_migrate/snippets_test
 import dream_test/coverage.{
   type CoverageConfig, json_path, minimum_percent, show_missing,
@@ -19,6 +20,7 @@ pub fn main() -> Nil {
     file_test.tests(),
     folder_test.tests(),
     error_test.tests(),
+    settings_test.tests(),
     snippets_test.tests(),
   ])
   |> progress_reporter(progress.new())
