@@ -3,13 +3,14 @@
 //// that it needs with a record update.
 
 import dream_migrate/database.{
-  type AppliedMigration, type HistoryRow, AppliedMigration, HistoryRow,
+  type AppliedMigration, type HistoryRow, type NewRun, AppliedMigration,
+  HistoryRow, NewRun,
 }
-import dream_migrate/error.{InTransaction}
+import dream_migrate/error.{type DatabaseFailure, DatabaseFailure, InTransaction}
 import dream_migrate/migration/folder.{
   type Migration, type Repeatable, Migration, Repeatable,
 }
-import dream_migrate/report.{Applied, Up}
+import dream_migrate/report.{Applied, Running, Up}
 import gleam/option.{None, Some}
 import gleam/time/timestamp.{type Timestamp, from_unix_seconds}
 
@@ -107,5 +108,32 @@ pub fn stored_row() -> HistoryRow {
     started_at: from_unix_seconds(0),
     finished_at: Some(from_unix_seconds(0)),
     done_by: "dream",
+  )
+}
+
+/// The history row that an up of `create_widgets` starts.
+pub fn new_up_run() -> NewRun {
+  NewRun(
+    action: Up,
+    migration: Some("20260101090000-create_widgets"),
+    sha256: Some(create_widgets().sha256),
+    outcome: Running,
+    reason: None,
+    repairs: None,
+    out_of_order: False,
+    newest_applied: None,
+    accepted_changed_file: False,
+  )
+}
+
+/// What PostgreSQL says about a division by zero.
+pub fn division_by_zero() -> DatabaseFailure {
+  DatabaseFailure(
+    sql_state: Some("22012"),
+    message: "division by zero",
+    detail: None,
+    hint: None,
+    position: None,
+    described: "failed: division by zero",
   )
 }

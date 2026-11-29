@@ -39,8 +39,8 @@ pub type Database(connection) {
     /// Runs the SQL and its bookkeeping in one transaction. On a failure,
     /// nothing of it is applied.
     run_in_transaction: fn(connection, Step) -> Result(Nil, DatabaseFailure),
-    /// Runs the SQL outside a transaction, then its bookkeeping in one
-    /// transaction.
+    /// Runs the SQL outside a transaction, then its bookkeeping and the
+    /// close of its history row as applied, in one transaction.
     run_without_transaction: fn(connection, Step) -> Result(Nil, StepFailure),
   )
 }
@@ -61,10 +61,10 @@ pub type LockedConnectionFailure {
   LockTimedOut(DatabaseFailure)
 }
 
-/// The SQL of a migration and the change to `_migrations` that goes with
-/// it.
+/// The SQL of a migration, the change to `_migrations` that goes with it,
+/// and the running history row of the attempt.
 pub type Step {
-  Step(sql: String, bookkeeping: Bookkeeping)
+  Step(sql: String, bookkeeping: Bookkeeping, history_id: Int)
 }
 
 /// The change to `_migrations` that goes with the SQL of a step.

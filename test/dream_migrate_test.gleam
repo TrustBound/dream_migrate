@@ -8,7 +8,9 @@ import dream_migrate/migration/plan_test
 import dream_migrate/postgres/history_table_test
 import dream_migrate/postgres/lock_test
 import dream_migrate/postgres/reads_test
+import dream_migrate/postgres/steps_test
 import dream_migrate/postgres/tables_test
+import dream_migrate/postgres/writes_test
 import dream_migrate/settings_test
 import dream_migrate/snippets_test
 import dream_test/coverage.{
@@ -30,6 +32,8 @@ pub fn main() -> Nil {
     tables_test.tests(),
     history_table_test.tests(),
     reads_test.tests(),
+    writes_test.tests(),
+    steps_test.tests(),
     plan_test.tests(),
     snippets_test.tests(),
   ])

@@ -1,7 +1,9 @@
-//// The rows of `_migration_history`.
+//// The rows of `_migration_history`: read them, start a run, close a run.
 
-import dream_migrate/database.{type HistoryRow, HistoryRow}
-import dream_migrate/error.{type DatabaseFailure}
+import dream_migrate/database.{
+  type HistoryRow, type NewRun, type RunEnd, HistoryRow,
+}
+import dream_migrate/error.{type DatabaseFailure, DatabaseFailure}
 import dream_migrate/postgres/failure.{postgres_error_to_database_failure}
 import dream_migrate/postgres/table.{table_exists}
 import dream_migrate/report.{
@@ -12,8 +14,10 @@ import dream_postgres/codec.{
   type Codec, bool, custom, int, nullable, text, timestamp_with_time_zone,
 }
 import dream_postgres/pool.{type Connection}
-import dream_postgres/query.{all, query}
-import dream_postgres/row.{column, row}
+import dream_postgres/query.{affected, all, one, parameter, query}
+import dream_postgres/row.{column, row, single}
+import gleam/int.{to_string}
+import gleam/option.{type Option, None, map, then}
 import gleam/result.{map_error, try}
 
 /// The history, in id order. A database with no history table yet has
@@ -36,6 +40,71 @@ fn read_history_rows(
   )
   |> all(history_reader(), connection)
   |> map_error(postgres_error_to_database_failure)
+}
+
+/// Inserts a history row and gives its id. A row that is not running is
+/// closed at once.
+pub fn start_run(
+  connection: Connection,
+  run: NewRun,
+) -> Result(Int, DatabaseFailure) {
+  query(
+    "INSERT INTO _migration_history (action, migration, sha256, outcome, reason, repairs, out_of_order, newest_applied, accepted_changed_file, finished_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $4 = 'running' THEN NULL ELSE now() END) RETURNING id",
+  )
+  |> parameter(action_codec(), run.action)
+  |> parameter(nullable(text), run.migration)
+  |> parameter(nullable(text), run.sha256)
+  |> parameter(outcome_codec(), run.outcome)
+  |> parameter(nullable(text), run.reason)
+  |> parameter(nullable(int), run.repairs)
+  |> parameter(bool, run.out_of_order)
+  |> parameter(nullable(text), run.newest_applied)
+  |> parameter(bool, run.accepted_changed_file)
+  |> one(single(int), connection)
+  |> map_error(postgres_error_to_database_failure)
+}
+
+/// Closes the running history row of `end.id`, once.
+pub fn finish_run(
+  connection: Connection,
+  end: RunEnd,
+) -> Result(Nil, DatabaseFailure) {
+  use count <- try(
+    query(
+      "UPDATE _migration_history SET outcome = $2, finished_at = now(), sql_state = $3, error = $4, settled_by_next_run = $5 WHERE id = $1",
+    )
+    |> parameter(int, end.id)
+    |> parameter(outcome_codec(), end.outcome)
+    |> parameter(nullable(text), then(end.failure, failure_sql_state))
+    |> parameter(nullable(text), map(end.failure, failure_message))
+    |> parameter(bool, end.settled_by_next_run)
+    |> affected(connection)
+    |> map_error(postgres_error_to_database_failure),
+  )
+  case count {
+    1 -> Ok(Nil)
+    _ -> Error(no_running_row(end.id))
+  }
+}
+
+fn failure_sql_state(failure: DatabaseFailure) -> Option(String) {
+  failure.sql_state
+}
+
+fn failure_message(failure: DatabaseFailure) -> String {
+  failure.message
+}
+
+fn no_running_row(id: Int) -> DatabaseFailure {
+  let message = "no history row with the id " <> to_string(id)
+  DatabaseFailure(
+    sql_state: None,
+    message:,
+    detail: None,
+    hint: None,
+    position: None,
+    described: message,
+  )
 }
 
 fn history_reader() {

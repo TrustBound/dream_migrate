@@ -7,11 +7,17 @@ import dream_migrate/error.{
   MigrateError, NoTransaction,
 }
 import dream_migrate/settings.{Settings, settings}
-import dream_test/matchers.{be_equal, be_none, be_some, or_fail_with, should}
+import dream_test/matchers.{
+  be_equal, be_error, be_none, be_some, or_fail_with, should,
+}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/failed_migration.{failed_migration}
+import fixtures/session_probe.{empty_run}
 import gleam/option.{None, Some}
+import matchers/be_connect_failed.{be_connect_failed}
+import matchers/extract_sql_state.{extract_sql_state}
+import snippets/app_database.{app_database}
 import snippets/app_settings.{app_settings}
 import snippets/client_deadline_settings.{client_deadline_settings}
 import snippets/emergency_settings.{
@@ -255,6 +261,24 @@ pub fn tests() -> TestSuite {
           Settings(..settings(), query_timeout_milliseconds: Some(1_200_000)),
         )
         |> or_fail_with("Expected a query timeout of 20 minutes")
+      }),
+    ]),
+    group("the database of an app", [
+      it("connects to the host of its config", fn() {
+        // Arrange
+        let database = app_database("secret")
+
+        // Act
+        let run = database.with_locked_connection(settings(), empty_run)
+
+        // Assert
+        run
+        |> should
+        |> be_error()
+        |> be_connect_failed()
+        |> extract_sql_state()
+        |> be_none()
+        |> or_fail_with("Expected no connection to db.internal")
       }),
     ]),
   ])
