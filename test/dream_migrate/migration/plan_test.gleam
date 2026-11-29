@@ -133,7 +133,9 @@ pub fn tests() -> TestSuite {
           |> extract_cause()
           |> be_equal(MigrateError(
             path: Some("priv/migrations/20260101090000-create_widgets.sql"),
-            reason: PlanFault(OutOfOrder(newest_applied: "add_widget_color")),
+            reason: PlanFault(OutOfOrder(
+              newest_applied: "20260102090000-add_widget_color",
+            )),
           ))
           |> or_fail_with("Expected create_widgets to be out of order")
         },

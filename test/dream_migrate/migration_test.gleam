@@ -2,12 +2,12 @@
 
 import dream_migrate/error.{
   AppliedRowsShareTimestamp, BlockedByFailedRun, DatabaseFault, NotFailed,
-  PlanFault,
+  OutOfOrder, PlanFault,
 }
-import dream_migrate/migration.{repair_migration}
+import dream_migrate/migration.{apply_migrations, repair_migration}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{Applied, Ran, Report, SharedTimestamp, Up}
-import dream_migrate/settings.{settings}
+import dream_migrate/settings.{allow_out_of_order, folder, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, be_some, contain_string, or_fail_with, should,
 }
@@ -712,6 +712,121 @@ pub fn tests() -> TestSuite {
         |> be_some()
         |> be_equal("23502")
         |> or_fail_with("Expected the file to run and fail again")
+      }),
+    ]),
+    group("migrations out of order", [
+      it("refuses a migration older than the newest applied one", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/order_newer")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/order_both")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_cause()
+        |> extract_reason()
+        |> be_equal(
+          PlanFault(OutOfOrder(
+            newest_applied: "20260102090000-add_widget_colors",
+          )),
+        )
+        |> or_fail_with("Expected create_widgets to be refused")
+      }),
+      it("names the newest applied migration with its timestamp", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/order_newer")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/order_both")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> be_equal(
+          "test/fixtures/runs/order_both/20260101090000-create_widgets.sql: is older than the newest applied migration, 20260102090000-add_widget_colors. Give it a new timestamp, or allow out of order",
+        )
+        |> or_fail_with("Expected the message of a real run")
+      }),
+      it("applies it when out of order is allowed", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/order_newer")
+
+        // Act
+        let report =
+          apply_migrations(
+            postgres(config),
+            settings()
+              |> folder("test/fixtures/runs/order_both")
+              |> allow_out_of_order,
+          )
+
+        // Assert
+        report
+        |> should
+        |> be_ok()
+        |> be_equal(
+          Report(ran: [
+            Ran(
+              migration: "20260101090000-create_widgets",
+              action: Up,
+              outcome: Applied,
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected create_widgets to run")
+      }),
+      it("records that it ran out of order, after which migration", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/order_newer")
+        let _second =
+          apply_migrations(
+            postgres(config),
+            settings()
+              |> folder("test/fixtures/runs/order_both")
+              |> allow_out_of_order,
+          )
+
+        // Act
+        let row =
+          read_texts(
+            config,
+            "SELECT out_of_order::text || ' ' || newest_applied FROM _migration_history WHERE id = 2",
+          )
+
+        // Assert
+        row
+        |> should
+        |> be_equal(["true 20260102090000-add_widget_colors"])
+        |> or_fail_with(
+          "Expected the out of order mark and the newest applied migration",
+        )
+      }),
+      it("records an in-order migration without the mark", fn() {
+        use config <- with_test_database()
+        // Arrange
+
+        // Act
+        let _first = migrate(config, "test/fixtures/runs/order_both")
+        let rows =
+          read_texts(
+            config,
+            "SELECT out_of_order::text FROM _migration_history ORDER BY id",
+          )
+
+        // Assert
+        rows
+        |> should
+        |> be_equal(["false", "false"])
+        |> or_fail_with("Expected no out of order mark")
       }),
     ]),
     group("a run that cannot start", [

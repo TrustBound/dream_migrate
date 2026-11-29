@@ -20,15 +20,17 @@ import dream_migrate/error/messages.{
 import dream_migrate/migration/folder.{
   type Folder, type Migration, type Repeatable, read_folder,
 }
-import dream_migrate/migration/plan.{plan_up, repeatable_history_name}
+import dream_migrate/migration/plan.{
+  type UpPlan, newest_applied_name, plan_up, repeatable_history_name,
+}
 import dream_migrate/migration/settle.{settled_outcome}
 import dream_migrate/report.{
   type Outcome, type Ran, type Report, Applied, Failed, Ran, Report, RolledBack,
   Running, Up,
 }
 import dream_migrate/settings.{type Settings}
-import gleam/list.{append, filter, try_each, try_map}
-import gleam/option.{type Option, None, Some}
+import gleam/list.{append, contains, filter, try_each, try_map}
+import gleam/option.{type Option, None, Some, is_some}
 import gleam/result.{map_error, replace, try}
 
 /// The database and the locked connection of a run.
@@ -56,7 +58,11 @@ pub fn apply_on(
   use history <- try(read_history(session))
   use up_plan <- try(plan_up(folder, applied, history, settings))
   use migrations_ran <- try(
-    try_map(up_plan.pending, apply_migration(session, _)),
+    try_map(up_plan.pending, apply_migration(
+      session,
+      _,
+      order_of(up_plan, applied),
+    )),
   )
   use repeatables_ran <- try(
     try_map(up_plan.repeatables, apply_repeatable(session, _)),
@@ -124,14 +130,38 @@ type Attempt {
     sha256: String,
     sql: String,
     bookkeeping: Bookkeeping,
+    /// The newest applied migration, when this one runs out of order.
+    out_of_order_after: Option(String),
   )
+}
+
+/// The pending migrations that run out of order, and the newest applied
+/// migration that they run after.
+type Order {
+  Order(out_of_order: List(Migration), newest_applied: Option(String))
+}
+
+fn order_of(up_plan: UpPlan, applied: List(AppliedMigration)) -> Order {
+  Order(
+    out_of_order: up_plan.out_of_order,
+    newest_applied: newest_applied_name(applied),
+  )
+}
+
+fn out_of_order_after(migration: Migration, order: Order) -> Option(String) {
+  case contains(order.out_of_order, migration) {
+    True -> order.newest_applied
+    False -> None
+  }
 }
 
 fn apply_migration(
   session: Session(connection),
   migration: Migration,
+  order: Order,
 ) -> Result(Ran, Error(MigrateError)) {
-  let attempt = migration_attempt(migration)
+  let attempt =
+    migration_attempt(migration, out_of_order_after(migration, order))
   use id <- try(start_up_run(session, attempt))
   case migration.transaction {
     InTransaction -> apply_in_transaction(session, attempt, id)
@@ -272,8 +302,8 @@ fn up_run(attempt: Attempt) -> NewRun {
     outcome: Running,
     reason: None,
     repairs: None,
-    out_of_order: False,
-    newest_applied: None,
+    out_of_order: is_some(attempt.out_of_order_after),
+    newest_applied: attempt.out_of_order_after,
     accepted_changed_file: False,
   )
 }
@@ -282,7 +312,10 @@ fn attempt_step(attempt: Attempt, history_id: Int) -> Step {
   Step(sql: attempt.sql, bookkeeping: attempt.bookkeeping, history_id:)
 }
 
-fn migration_attempt(migration: Migration) -> Attempt {
+fn migration_attempt(
+  migration: Migration,
+  out_of_order_after: Option(String),
+) -> Attempt {
   Attempt(
     path: migration.path,
     name: migration.name_with_timestamp,
@@ -293,6 +326,7 @@ fn migration_attempt(migration: Migration) -> Attempt {
       sha256: migration.sha256,
       created_at: migration.created_at,
     ),
+    out_of_order_after:,
   )
 }
 
@@ -303,5 +337,6 @@ fn repeatable_attempt(repeatable: Repeatable) -> Attempt {
     sha256: repeatable.sha256,
     sql: repeatable.up,
     bookkeeping: NoBookkeeping,
+    out_of_order_after: None,
   )
 }

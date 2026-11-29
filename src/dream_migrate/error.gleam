@@ -174,7 +174,8 @@ pub type PlanReason {
   /// The path of the error is the path that the file should have.
   AppliedFileMissing(migration: String, folder: String)
   /// A pending migration is older than the newest applied migration.
-  /// `newest_applied` is the name of that migration.
+  /// `newest_applied` is the name of that migration with its timestamp,
+  /// for example `20260102090000-add_widget_colors`.
   OutOfOrder(newest_applied: String)
   /// A repair names a migration whose newest run did not fail.
   NotFailed(migration: String)
