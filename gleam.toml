@@ -5,7 +5,11 @@ licences = ["MIT"]
 gleam = ">= 1.19.2"
 repository = { type = "github", user = "TrustBound", repo = "dream_migrate" }
 # The modules that are not part of the public API.
-internal_modules = ["dream_migrate/migration/*", "dream_migrate/error/*"]
+internal_modules = [
+    "dream_migrate/migration/*",
+    "dream_migrate/error/*",
+    "dream_migrate/postgres/*",
+]
 links = [
     { title = "Documentation", href = "https://hexdocs.pm/dream_migrate" },
     { title = "GitHub", href = "https://github.com/TrustBound/dream_migrate" },
@@ -13,11 +17,14 @@ links = [
 
 [dependencies]
 dream_errors = ">= 1.0.0 and < 2.0.0"
+# Local development only, until dream_postgres 3.0.0 is on Hex.
+dream_postgres = { path = "../dream_postgres-own-stack" }
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"
 gleam_crypto = ">= 1.0.0 and < 2.0.0"
 gleam_time = ">= 1.0.0 and < 2.0.0"
 
 [dev-dependencies]
+gleam_erlang = ">= 1.0.0 and < 2.0.0"
 dream_test = ">= 3.0.0 and < 4.0.0"
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 

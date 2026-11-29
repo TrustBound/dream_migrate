@@ -5,6 +5,7 @@ import dream_migrate/error_test
 import dream_migrate/migration/file_test
 import dream_migrate/migration/folder_test
 import dream_migrate/migration/plan_test
+import dream_migrate/postgres/lock_test
 import dream_migrate/settings_test
 import dream_migrate/snippets_test
 import dream_test/coverage.{
@@ -22,6 +23,7 @@ pub fn main() -> Nil {
     folder_test.tests(),
     error_test.tests(),
     settings_test.tests(),
+    lock_test.tests(),
     plan_test.tests(),
     snippets_test.tests(),
   ])

@@ -1,0 +1,42 @@
+//// A database of its own for one test, on the dream_postgres test server
+//// at localhost:5436. It is made before the test and dropped after it.
+
+import dream_postgres/config.{
+  type Config, TlsOff, database, default_config, host, password, pool_size, port,
+  tls, user,
+}
+import dream_postgres/pool.{start_pool, stop_pool}
+import dream_postgres/query.{run_sql}
+
+/// Runs `next` with the config of a new, empty database, then drops it.
+pub fn with_test_database(next: fn(Config) -> a) -> a {
+  let name = unique_database_name()
+  let assert Ok(server) = start_pool(server_config("dream_test"))
+  let assert Ok(Nil) = run_sql("CREATE DATABASE " <> name, server)
+  let result = next(server_config(name))
+  let assert Ok(Nil) =
+    run_sql("DROP DATABASE " <> name <> " WITH (FORCE)", server)
+  stop_pool(server)
+  result
+}
+
+/// The config of a database on the test server.
+pub fn server_config(name: String) -> Config {
+  default_config()
+  |> host("localhost")
+  |> port(5436)
+  |> user("dream")
+  |> password("dream")
+  |> database(name)
+  |> pool_size(2)
+  |> tls(TlsOff)
+}
+
+/// The config of a server that does not answer.
+pub fn closed_port_config() -> Config {
+  server_config("dream_test")
+  |> port(1)
+}
+
+@external(erlang, "dream_migrate_fixture_ffi", "unique_database_name")
+fn unique_database_name() -> String

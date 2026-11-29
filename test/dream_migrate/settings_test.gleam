@@ -2,18 +2,19 @@
 
 import dream_migrate/settings.{
   Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-  allow_out_of_order, folder, lock_down, lock_timeout_milliseconds, settings,
-  statement_timeout_milliseconds,
+  allow_out_of_order, folder, lock_down, lock_timeout_milliseconds,
+  query_timeout_milliseconds, settings, statement_timeout_milliseconds,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import gleam/option.{None, Some}
 
 pub fn tests() -> TestSuite {
   describe("settings", [
     group("the default settings", [
       it(
-        "reads priv/migrations, waits 60 seconds for a lock, and has every option off",
+        "reads priv/migrations, waits 60 seconds for a lock, has no deadlines, and has every option off",
         fn() {
           // Act
           let defaults = settings()
@@ -25,6 +26,7 @@ pub fn tests() -> TestSuite {
             folder: "priv/migrations",
             lock_timeout_milliseconds: 60_000,
             statement_timeout_milliseconds: 0,
+            query_timeout_milliseconds: None,
             allow_out_of_order: False,
             accept_changed_files: False,
             allow_locked_down: False,
@@ -47,6 +49,7 @@ pub fn tests() -> TestSuite {
           folder: "db/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -66,6 +69,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 5000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -85,6 +89,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 900_000,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -95,6 +100,29 @@ pub fn tests() -> TestSuite {
           "Expected only statement_timeout_milliseconds to change",
         )
       }),
+      it(
+        "lets the database client give up on a query after the time you say",
+        fn() {
+          // Act
+          let changed = settings() |> query_timeout_milliseconds(1_200_000)
+
+          // Assert
+          changed
+          |> should
+          |> be_equal(Settings(
+            folder: "priv/migrations",
+            lock_timeout_milliseconds: 60_000,
+            statement_timeout_milliseconds: 0,
+            query_timeout_milliseconds: Some(1_200_000),
+            allow_out_of_order: False,
+            accept_changed_files: False,
+            allow_locked_down: False,
+            lock_down: False,
+            allow_missing_down: False,
+          ))
+          |> or_fail_with("Expected only query_timeout_milliseconds to change")
+        },
+      ),
       it("lets an older migration run after newer ones", fn() {
         // Act
         let changed = settings() |> allow_out_of_order
@@ -106,6 +134,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: True,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -125,6 +154,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: True,
           allow_locked_down: False,
@@ -144,6 +174,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: True,
@@ -163,6 +194,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -182,6 +214,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
