@@ -96,6 +96,12 @@ fn lock_change_json(
 }
 
 fn time_json(time: Timestamp) -> Json {
+  string(time_text(time))
+}
+
+/// A time as RFC 3339 in UTC, to the second, for example
+/// `2026-01-03T09:00:00Z`.
+pub fn time_text(time: Timestamp) -> String {
   let #(seconds, _nanoseconds) = to_unix_seconds_and_nanoseconds(time)
-  string(to_rfc3339(from_unix_seconds(seconds), utc_offset))
+  to_rfc3339(from_unix_seconds(seconds), utc_offset)
 }
