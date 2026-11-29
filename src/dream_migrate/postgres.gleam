@@ -7,7 +7,7 @@
 //// import dream_migrate/database.{type Database}
 //// import dream_migrate/postgres.{postgres}
 //// import dream_postgres/config.{
-////   database, default_config, host, password, port, user,
+////   NoTimeout, database, default_config, host, password, port, query_timeout, user,
 //// }
 //// import dream_postgres/pool.{type Connection}
 ////
@@ -20,6 +20,7 @@
 ////   |> database("app")
 ////   |> user("migrator")
 ////   |> password(migrator_password)
+////   |> query_timeout(NoTimeout)
 ////   |> postgres
 //// }
 //// ```
@@ -41,7 +42,9 @@ import dream_postgres/config.{type Config}
 import dream_postgres/pool.{type Connection}
 
 /// The PostgreSQL database of `config`. Each run opens one connection of
-/// its own, and closes it at the end.
+/// its own, and closes it at the end. The connection uses the query
+/// timeout of `config`. Most migrations want `NoTimeout`, because
+/// dream_postgres stops a query after 5 seconds by default.
 ///
 /// ### The database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_database.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -49,7 +52,7 @@ import dream_postgres/pool.{type Connection}
 /// import dream_migrate/database.{type Database}
 /// import dream_migrate/postgres.{postgres}
 /// import dream_postgres/config.{
-///   database, default_config, host, password, port, user,
+///   NoTimeout, database, default_config, host, password, port, query_timeout, user,
 /// }
 /// import dream_postgres/pool.{type Connection}
 ///
@@ -62,6 +65,7 @@ import dream_postgres/pool.{type Connection}
 ///   |> database("app")
 ///   |> user("migrator")
 ///   |> password(migrator_password)
+///   |> query_timeout(NoTimeout)
 ///   |> postgres
 /// }
 /// ```

@@ -6,7 +6,7 @@ import dream_migrate/report.{Report}
 import dream_migrate/settings.{
   lock_timeout_milliseconds, settings, statement_timeout_milliseconds,
 }
-import dream_postgres/config.{query_timeout}
+import dream_postgres/config.{TimeoutAfter, query_timeout}
 import dream_test/matchers.{
   be_equal, be_error, be_none, be_ok, be_some, or_fail_with, should,
 }
@@ -194,13 +194,13 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the statement timeout to end the wait")
       }),
       it(
-        "gives up when the query timeout of the client ends the wait for the lock",
+        "gives up when the query timeout of the config ends the wait for the lock",
         fn() {
           use config <- with_test_database()
           // Arrange
           let second =
             SecondRun(
-              config: config |> query_timeout(200),
+              config: config |> query_timeout(TimeoutAfter(milliseconds: 200)),
               settings: settings(),
             )
           let results = new_subject()
