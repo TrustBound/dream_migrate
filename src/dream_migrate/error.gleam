@@ -27,6 +27,7 @@
 import dream_errors.{type Error, cause}
 import dream_migrate/report.{type SharedTimestamp}
 import gleam/option.{type Option, None, Some, then}
+import gleam/time/timestamp.{type Timestamp}
 
 /// Everything that is known about a failure of Dream Migrate.
 pub type MigrateError {
@@ -175,6 +176,14 @@ pub type PlanReason {
   /// A pending migration is older than the newest applied migration.
   /// `newest_applied` is the name of that migration.
   OutOfOrder(newest_applied: String)
+  /// A repair names a migration whose newest run did not fail.
+  NotFailed(migration: String)
+  /// A repair names a migration whose failed run is repaired already.
+  AlreadyRepaired(
+    migration: String,
+    repaired_by: String,
+    repaired_at: Timestamp,
+  )
 }
 
 /// The database refused a migration or a step of a run.
