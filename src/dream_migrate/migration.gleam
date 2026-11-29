@@ -1,5 +1,5 @@
 //// Runs migrations: apply them, revert the newest one, unlock down,
-//// repair a failed one, and check them.
+//// repair a failed one, check them, and create a new one.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -26,6 +26,7 @@ import dream_errors.{type Error}
 import dream_migrate/database.{type Database, type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/error/messages.{locked_connection_error}
+import dream_migrate/migration/create.{create_file}
 import dream_migrate/migration/repair.{repair_on}
 import dream_migrate/migration/revert.{revert_on}
 import dream_migrate/migration/run.{Session, apply_on}
@@ -35,6 +36,7 @@ import dream_migrate/report.{type Report, type Validation}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}
 import gleam/result.{replace}
+import gleam/time/timestamp.{system_time}
 
 /// Applies every pending migration of the folder of `settings`, in
 /// order, each in its own transaction unless its file says otherwise. The
@@ -233,6 +235,37 @@ pub fn validate_migrations(
   settings: Settings,
 ) -> Result(Validation, Error(MigrateError)) {
   check_migrations(database, settings)
+}
+
+/// Writes a new migration file in the folder of `settings`, named with
+/// the current UTC time and `name`, for example
+/// `priv/migrations/20260101090000-add_thread_index.sql`, and gives its
+/// path. The file has an up section and a down section, each with a
+/// comment to replace with SQL. `name` is lowercase letters, digits and
+/// underscores. It never overwrites a file, and it needs the folder to
+/// exist.
+///
+/// ### Create a migration file <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/create_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/migration.{create_migration}
+/// import dream_migrate/settings.{folder, settings}
+///
+/// /// Writes a new migration file for an index in the folder `migrations`,
+/// /// and gives its path.
+/// pub fn create_index_migration(
+///   migrations: String,
+/// ) -> Result(String, Error(MigrateError)) {
+///   create_migration(settings() |> folder(migrations), name: "add_thread_index")
+/// }
+/// ```
+pub fn create_migration(
+  settings: Settings,
+  name name: String,
+) -> Result(String, Error(MigrateError)) {
+  create_file(settings, name, system_time())
 }
 
 fn locked_result(

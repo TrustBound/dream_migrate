@@ -346,7 +346,9 @@ fn sql_stem(file_name: String) -> Result(String, Nil) {
   }
 }
 
-fn is_name(name: String) -> Bool {
+/// Whether `name` is the name part of a migration file: lowercase
+/// letters, digits and underscores, at most 255 of them.
+pub fn is_name(name: String) -> Bool {
   name != ""
   && length(name) <= longest_name
   && all(to_graphemes(name), is_name_character)

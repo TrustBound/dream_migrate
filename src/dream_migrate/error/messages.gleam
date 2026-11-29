@@ -11,10 +11,10 @@ import dream_migrate/error.{
   BadMigrationName, BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied,
   Connecting, DatabaseFault, DatabaseStepFailed, DownLocked,
   DownSectionInRepeatable, EmptyDownSection, EmptyUpSection, FileFault,
-  FileNotRead, FileNotText, FolderFault, FolderNotRead, MarkerOutOfPlace,
-  MigrateError, MigrationFailed, MigrationNotRecorded, MissingDownSection,
-  MissingEndMarker, MissingUpMarker, NotFailed, OutOfOrder, PlanFault,
-  ReadingApplied, ReadingHistory, RepeatableWithoutTransaction,
+  FileNotRead, FileNotText, FileNotWritten, FolderFault, FolderNotRead,
+  MarkerOutOfPlace, MigrateError, MigrationFailed, MigrationNotRecorded,
+  MissingDownSection, MissingEndMarker, MissingUpMarker, NotFailed, OutOfOrder,
+  PlanFault, ReadingApplied, ReadingHistory, RepeatableWithoutTransaction,
   SameRepeatableNumber, SameTimestamp, TakingLock, TextAfterEndMarker,
   UnexpectedFolder, UnknownMarker, UpgradingTables, WritingHistory,
 }
@@ -40,8 +40,9 @@ pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
     PlanFault(OutOfOrder(..)) | PlanFault(NotFailed(..)) ->
       Invalid(message, error)
     PlanFault(..) -> Conflict(message, error)
-    FolderFault(FolderNotRead(..)) | FolderFault(FileNotRead(..)) ->
-      Failed(message, error)
+    FolderFault(FolderNotRead(..))
+    | FolderFault(FileNotRead(..))
+    | FolderFault(FileNotWritten(..)) -> Failed(message, error)
     FileFault(..) | FolderFault(..) -> Invalid(message, error)
   }
 }
@@ -115,6 +116,7 @@ fn folder_message(reason: FolderReason) -> String {
   case reason {
     FolderNotRead(reason:) -> ": the folder cannot be read (" <> reason <> ")"
     FileNotRead(reason:) -> ": the file cannot be read (" <> reason <> ")"
+    FileNotWritten(reason:) -> ": the file cannot be written (" <> reason <> ")"
     FileNotText -> ": the file is not UTF-8 text"
     BadMigrationName ->
       ": a migration file is named {timestamp}-{name}.sql, for example 20260811234446-add_notes.sql"

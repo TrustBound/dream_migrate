@@ -134,6 +134,10 @@ pub type FolderReason {
   /// The file could not be read. `reason` is the reason of the operating
   /// system, for example `"eacces"`.
   FileNotRead(reason: String)
+  /// A new migration file could not be written. `reason` is the reason
+  /// of the operating system, for example `"eexist"` for a file that is
+  /// there already.
+  FileNotWritten(reason: String)
   /// The file is not UTF-8 text.
   FileNotText
   /// The name of a migration file is not a timestamp, a hyphen and a name
