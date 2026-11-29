@@ -7,18 +7,26 @@ import dream_migrate/error.{
 import dream_migrate/migration.{apply_migrations, repair_migration}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{Applied, Ran, Report, SharedTimestamp, Up}
-import dream_migrate/settings.{allow_out_of_order, folder, settings}
+import dream_migrate/settings.{
+  allow_out_of_order, folder, lock_timeout_milliseconds, settings,
+}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, be_some, contain_string, or_fail_with, should,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/contended_database.{SecondApply, contended_database}
 import fixtures/database_rows.{
   cigogne_table, read_texts, run_setup_sql, run_setup_sql_after_upgrade,
   same_timestamp_row,
 }
+import fixtures/killed_run.{kill_run_during_migration, waiting_folder}
 import fixtures/plan_inputs.{day_one}
-import fixtures/test_database.{closed_port_config, with_test_database}
+import fixtures/test_database.{
+  closed_port_config, server_config, with_named_test_database,
+  with_test_database,
+}
+import gleam/erlang/process.{new_subject, receive}
 import gleam/int.{to_string}
 import gleam/option.{None}
 import matchers/extract_cause.{extract_cause}
@@ -388,6 +396,41 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the run to be blocked by row 1")
       }),
+      it("leaves its history row running when its process is killed", fn() {
+        // The run's BEAM ends by a halt from dream_test/vm, which stands in
+        // for a killed process. See test/fixtures/killed_run.gleam for why.
+        use database_name <- with_named_test_database()
+        // Arrange
+        let config = server_config(database_name)
+        let _killed = kill_run_during_migration(database_name)
+
+        // Act
+        let outcomes = read_texts(config, outcomes_sql)
+
+        // Assert
+        outcomes
+        |> should
+        |> be_equal(["running"])
+        |> or_fail_with("Expected the row of the killed run to stay running")
+      }),
+      it("closes the row of a run whose process was killed, as failed", fn() {
+        // The run's BEAM ends by a halt from dream_test/vm, which stands in
+        // for a killed process. See test/fixtures/killed_run.gleam for why.
+        use database_name <- with_named_test_database()
+        // Arrange
+        let config = server_config(database_name)
+        let _killed = kill_run_during_migration(database_name)
+        let _next = migrate(config, waiting_folder)
+
+        // Act
+        let row = read_texts(config, settled_sql(1))
+
+        // Assert
+        row
+        |> should
+        |> be_equal(["failed true"])
+        |> or_fail_with("Expected the next run to close the row as failed")
+      }),
     ]),
     group("two statements that must each run alone", [
       it("tells to put each statement in its own file", fn() {
@@ -440,6 +483,131 @@ pub fn tests() -> TestSuite {
           "This file runs outside a transaction and holds more than one statement. Put each statement in its own file.",
         )
         |> or_fail_with("Expected the next run to try the file again")
+      }),
+      it(
+        "applies the statements on the next run once each is in its own file",
+        fn() {
+          use config <- with_test_database()
+          // Arrange
+          let _first = migrate(config, "test/fixtures/runs/two_indexes")
+          let _split = migrate(config, "test/fixtures/runs/two_indexes_split")
+
+          // Act
+          let applied = read_texts(config, applied_sql)
+
+          // Assert
+          applied
+          |> should
+          |> be_equal([
+            "create_widgets",
+            "index_widget_ids",
+            "index_widget_colors",
+          ])
+          |> or_fail_with("Expected both split files applied")
+        },
+      ),
+    ]),
+    group("a migration outside a transaction", [
+      it("builds an index concurrently and records it as applied", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _run = migrate(config, "test/fixtures/runs/crash")
+
+        // Act
+        let applied = read_texts(config, applied_sql)
+
+        // Assert
+        applied
+        |> should
+        |> be_equal(["create_widgets", "index_widgets"])
+        |> or_fail_with("Expected the index migration recorded as applied")
+      }),
+    ]),
+    group("two runs at once", [
+      it(
+        "makes the second run give up with the lock error while the first holds the lock",
+        fn() {
+          use config <- with_test_database()
+          // Arrange
+          let results = new_subject()
+          let second =
+            SecondApply(
+              settings: settings()
+                |> folder("test/fixtures/runs/order_both")
+                |> lock_timeout_milliseconds(200),
+              results:,
+            )
+          let _first =
+            apply_migrations(
+              contended_database(config, second),
+              settings() |> folder("test/fixtures/runs/order_both"),
+            )
+
+          // Act
+          let second_run = receive(results, 10_000)
+
+          // Assert
+          second_run
+          |> should
+          |> be_ok()
+          |> be_error()
+          |> extract_database_failure()
+          |> be_some()
+          |> extract_sql_state()
+          |> be_some()
+          |> be_equal("55P03")
+          |> or_fail_with("Expected the lock timeout to end the second run")
+        },
+      ),
+      it("lets the first run apply every migration while a second waits", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let second =
+          SecondApply(
+            settings: settings()
+              |> folder("test/fixtures/runs/order_both")
+              |> lock_timeout_milliseconds(200),
+            results: new_subject(),
+          )
+        let _first =
+          apply_migrations(
+            contended_database(config, second),
+            settings() |> folder("test/fixtures/runs/order_both"),
+          )
+
+        // Act
+        let applied = read_texts(config, applied_sql)
+
+        // Assert
+        applied
+        |> should
+        |> be_equal(["create_widgets", "add_widget_colors"])
+        |> or_fail_with("Expected the first run to apply both migrations")
+      }),
+      it("runs each migration once when two runs contend for the lock", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let second =
+          SecondApply(
+            settings: settings()
+              |> folder("test/fixtures/runs/order_both")
+              |> lock_timeout_milliseconds(200),
+            results: new_subject(),
+          )
+        let _first =
+          apply_migrations(
+            contended_database(config, second),
+            settings() |> folder("test/fixtures/runs/order_both"),
+          )
+
+        // Act
+        let outcomes = read_texts(config, outcomes_sql)
+
+        // Assert
+        outcomes
+        |> should
+        |> be_equal(["applied", "applied"])
+        |> or_fail_with("Expected one history row for each migration")
       }),
     ]),
     group("a database that cannot be upgraded", [
