@@ -24,7 +24,9 @@ import gleam/list.{map}
 import gleam/option.{type Option, None, Some}
 import gleam/string.{join}
 import gleam/time/calendar.{utc_offset}
-import gleam/time/timestamp.{to_rfc3339}
+import gleam/time/timestamp.{
+  type Timestamp, from_unix_seconds, to_rfc3339, to_unix_seconds_and_nanoseconds,
+}
 
 /// The dream_errors value of an error: `Failed` for a file or folder that
 /// cannot be read, `Invalid` for every other error.
@@ -163,12 +165,10 @@ fn plan_message(reason: PlanReason) -> String {
       ": is older than the newest applied migration, "
       <> newest_applied
       <> ". Give it a new timestamp, or allow out of order"
-    DownLocked(locked_by:, locked_at:) ->
-      "down is locked on this database (by "
-      <> locked_by
-      <> " at "
-      <> to_rfc3339(locked_at, utc_offset)
-      <> "), so nothing was reverted. Allow locked down to revert anyway, or unlock down"
+    DownLocked(locked_by:, locked_at:, locked_reason:) ->
+      "down is locked on this database "
+      <> lock_by_text(locked_by, locked_at, locked_reason)
+      <> ", so nothing was reverted. Allow locked down to revert anyway, or unlock down"
     NotFailed(migration:) ->
       migration <> " has no failed run to repair, so nothing was written"
     AlreadyRepaired(migration:, repaired_by:, repaired_at:) ->
@@ -215,4 +215,32 @@ fn step_message(step: DatabaseStep) -> String {
     ReadingHistory -> "could not read the migration history"
     WritingHistory -> "could not write the migration history"
   }
+}
+
+/// Who wrote a lock or unlock row of down, when, and why, for example
+/// `(by migrator at 2026-12-01T09:14:03Z, reason "production")`. With no
+/// reason, the reason part is left out. The time has whole seconds.
+pub fn lock_by_text(
+  by: String,
+  at: Timestamp,
+  reason: Option(String),
+) -> String {
+  "(by "
+  <> by
+  <> " at "
+  <> whole_seconds_text(at)
+  <> lock_reason_text(reason)
+  <> ")"
+}
+
+fn lock_reason_text(reason: Option(String)) -> String {
+  case reason {
+    Some(reason) -> ", reason \"" <> reason <> "\""
+    None -> ""
+  }
+}
+
+fn whole_seconds_text(at: Timestamp) -> String {
+  let #(seconds, _nanoseconds) = to_unix_seconds_and_nanoseconds(at)
+  to_rfc3339(from_unix_seconds(seconds), utc_offset)
 }

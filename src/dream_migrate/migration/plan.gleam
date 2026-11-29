@@ -185,6 +185,7 @@ fn refuse_locked_down(
         reason: PlanFault(DownLocked(
           locked_by: row.done_by,
           locked_at: row.started_at,
+          locked_reason: row.reason,
         )),
       ))
     _, _ -> Ok(Nil)

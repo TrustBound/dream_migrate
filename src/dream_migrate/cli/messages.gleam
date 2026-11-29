@@ -16,7 +16,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/string.{join}
 
 const commands_hint =
-  "hint: commands: migrate, status, validate, down, unlock-down, repair, create"
+  "hint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create"
 
 /// The error line and the hint lines of `error`. `command` is the command
 /// that runs the migrations of the app, if the settings name one.

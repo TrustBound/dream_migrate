@@ -1,6 +1,7 @@
 //// The status as text: the counts, then only what needs attention, then
 //// the down lock. Times are RFC 3339 in UTC, to the second.
 
+import dream_migrate/error/messages.{lock_by_text}
 import dream_migrate/migration/plan.{timestamp_digits}
 import dream_migrate/report.{type LockChange, type SharedTimestamp, LockDown}
 import dream_migrate/status.{
@@ -192,8 +193,9 @@ fn blocked_lines(
 /// `down: locked (by migrator at 2026-12-01T09:14:03Z)`, or unlocked.
 pub fn down_line(down: DownLock) -> String {
   case down {
-    Locked(by:, at:, reason:) -> "down: locked " <> by_text(by, at, reason)
-    Unlocked(by:, at:, reason:) -> "down: unlocked " <> by_text(by, at, reason)
+    Locked(by:, at:, reason:) -> "down: locked " <> lock_by_text(by, at, reason)
+    Unlocked(by:, at:, reason:) ->
+      "down: unlocked " <> lock_by_text(by, at, reason)
     NeverLocked -> "down: unlocked"
   }
 }
@@ -201,18 +203,8 @@ pub fn down_line(down: DownLock) -> String {
 /// The line of a lock or unlock row that a run wrote.
 pub fn lock_change_line(change: LockChange) -> String {
   case change.action {
-    LockDown -> "down: locked " <> by_text(change.by, change.at, change.reason)
-    _ -> "down: unlocked " <> by_text(change.by, change.at, change.reason)
-  }
-}
-
-fn by_text(by: String, at: Timestamp, reason: Option(String)) -> String {
-  "(by " <> by <> " at " <> time_text(at) <> reason_text(reason) <> ")"
-}
-
-fn reason_text(reason: Option(String)) -> String {
-  case reason {
-    Some(reason) -> ", reason: " <> reason
-    None -> ""
+    LockDown ->
+      "down: locked " <> lock_by_text(change.by, change.at, change.reason)
+    _ -> "down: unlocked " <> lock_by_text(change.by, change.at, change.reason)
   }
 }

@@ -2,8 +2,8 @@
 //// prints to stdout.
 
 import dream_migrate/cli/arguments.{
-  CreateCommand, DownCommand, MigrateCommand, RepairCommand, StatusCommand,
-  UnlockDownCommand, ValidateCommand,
+  CreateCommand, DownCommand, LockDownCommand, MigrateCommand, RepairCommand,
+  StatusCommand, UnlockDownCommand, ValidateCommand,
 }
 import dream_migrate/cli/results.{Printed, run_command}
 import dream_migrate/postgres.{postgres}
@@ -34,7 +34,7 @@ pub fn tests() -> TestSuite {
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -60,7 +60,7 @@ pub fn tests() -> TestSuite {
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             settings() |> folder("test/fixtures/runs/repeatable_v1"),
             postgres(config),
           )
@@ -87,7 +87,7 @@ pub fn tests() -> TestSuite {
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -102,14 +102,14 @@ pub fn tests() -> TestSuite {
         ))
         |> or_fail_with("Expected nothing to apply")
       }),
-      it("prints the lock first on the run that locks down", fn() {
+      it("prints who locked down and why", fn() {
         use config <- with_test_database()
         // Arrange
 
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: True, allow_out_of_order: False),
+            LockDownCommand(reason: Some("production")),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -119,15 +119,15 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_ok()
         |> extract_first_line()
-        |> contain_string("down: locked (by dream at ")
-        |> or_fail_with("Expected the lock line first")
+        |> contain_string(", reason \"production\")")
+        |> or_fail_with("Expected the lock with its reason")
       }),
-      it("prints only its usual lines while down is locked", fn() {
+      it("says when down was already locked", fn() {
         use config <- with_test_database()
         // Arrange
         let _first =
           run_command(
-            MigrateCommand(lock_down: True, allow_out_of_order: False),
+            LockDownCommand(reason: None),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -135,7 +135,7 @@ pub fn tests() -> TestSuite {
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: True, allow_out_of_order: False),
+            LockDownCommand(reason: None),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -145,10 +145,10 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_ok()
         |> be_equal(Printed(
-          lines: ["nothing to apply: applied: 2, pending: 0"],
+          lines: ["down: already locked, nothing was written"],
           exit_code: 0,
         ))
-        |> or_fail_with("Expected no lock line")
+        |> or_fail_with("Expected already locked")
       }),
       it("applies a migration out of order when allowed", fn() {
         use config <- with_test_database()
@@ -158,7 +158,7 @@ pub fn tests() -> TestSuite {
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: False, allow_out_of_order: True),
+            MigrateCommand(allow_out_of_order: True),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -395,9 +395,10 @@ pub fn tests() -> TestSuite {
       it("reverts while locked with --allow-locked-down", fn() {
         use config <- with_test_database()
         // Arrange
-        let _first =
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        let _locked =
           run_command(
-            MigrateCommand(lock_down: True, allow_out_of_order: False),
+            LockDownCommand(reason: None),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -426,9 +427,10 @@ pub fn tests() -> TestSuite {
       it("prints who unlocked down and why", fn() {
         use config <- with_test_database()
         // Arrange
-        let _first =
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        let _locked =
           run_command(
-            MigrateCommand(lock_down: True, allow_out_of_order: False),
+            LockDownCommand(reason: None),
             settings() |> folder("test/fixtures/runs/order_both"),
             postgres(config),
           )
@@ -446,7 +448,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_ok()
         |> extract_first_line()
-        |> contain_string(", reason: staging copy of production)")
+        |> contain_string(", reason \"staging copy of production\")")
         |> or_fail_with("Expected the unlock with its reason")
       }),
       it("says when down was already unlocked", fn() {
@@ -557,7 +559,7 @@ pub fn tests() -> TestSuite {
         // Act
         let printed =
           run_command(
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             settings() |> folder("test/fixtures/runs/failing"),
             postgres(config),
           )

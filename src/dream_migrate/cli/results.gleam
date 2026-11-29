@@ -4,8 +4,8 @@
 
 import dream_errors.{type Error}
 import dream_migrate/cli/arguments.{
-  type Command, CreateCommand, DownCommand, MigrateCommand, RepairCommand,
-  StatusCommand, UnlockDownCommand, ValidateCommand,
+  type Command, CreateCommand, DownCommand, LockDownCommand, MigrateCommand,
+  RepairCommand, StatusCommand, UnlockDownCommand, ValidateCommand,
 }
 import dream_migrate/cli/status_text.{
   attention_lines, counts_line, lock_change_line, status_lines,
@@ -13,13 +13,12 @@ import dream_migrate/cli/status_text.{
 import dream_migrate/database.{type Database}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/migration.{
-  apply_migrations, create_migration, repair_migration, revert_migration,
-  unlock_down, validate_migrations,
+  apply_migrations, create_migration, lock_down, repair_migration,
+  revert_migration, unlock_down, validate_migrations,
 }
-import dream_migrate/report.{type Ran, type Report, type Validation}
+import dream_migrate/report.{type Ran, type Validation}
 import dream_migrate/settings.{
   type Settings, accept_changed_files, allow_locked_down, allow_out_of_order,
-  lock_down,
 }
 import dream_migrate/status.{get_status}
 import dream_migrate/status/json.{status_to_json}
@@ -40,9 +39,8 @@ pub fn run_command(
   database: Database(connection),
 ) -> Result(Printed, Error(MigrateError)) {
   case command {
-    MigrateCommand(lock_down: locking, allow_out_of_order: out_of_order) ->
+    MigrateCommand(allow_out_of_order: out_of_order) ->
       settings
-      |> turn_on(locking, lock_down)
       |> turn_on(out_of_order, allow_out_of_order)
       |> run_migrate(database)
     StatusCommand(json:) -> run_status(settings, database, json)
@@ -52,6 +50,7 @@ pub fn run_command(
       |> turn_on(allowed, allow_locked_down)
       |> turn_on(accepted, accept_changed_files)
       |> run_down(database)
+    LockDownCommand(reason:) -> run_lock_down(settings, database, reason)
     UnlockDownCommand(reason:) -> run_unlock_down(settings, database, reason)
     RepairCommand(migration:, reason:) ->
       repair_migration(database, settings, migration:, reason:)
@@ -85,19 +84,11 @@ fn run_migrate(
   Ok(
     printed(
       flatten([
-        lock_lines(report),
         map(report.ran, ran_line),
         [after_run_line(report.ran, counts_line(status))],
       ]),
     ),
   )
-}
-
-fn lock_lines(report: Report) -> List(String) {
-  case report.down_lock {
-    Some(change) -> [lock_change_line(change)]
-    None -> []
-  }
 }
 
 /// `applied` for a migration, `ran` for a repeatable file.
@@ -173,6 +164,18 @@ fn reverted(
 
 fn reverted_line(ran: Ran) -> String {
   "reverted " <> ran.migration
+}
+
+fn run_lock_down(
+  settings: Settings,
+  database: Database(connection),
+  reason: Option(String),
+) -> Result(Printed, Error(MigrateError)) {
+  use report <- try(lock_down(database, settings, reason:))
+  case report.down_lock {
+    Some(change) -> Ok(printed([lock_change_line(change)]))
+    None -> Ok(printed(["down: already locked, nothing was written"]))
+  }
 }
 
 fn run_unlock_down(

@@ -246,7 +246,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([
           "applied: 0, pending: 0, changed: 0, missing: 0, failed: 0",
-          "down: unlocked (by dara at 2026-01-02T09:00:00Z, reason: staging copy of production)",
+          "down: unlocked (by dara at 2026-01-02T09:00:00Z, reason \"staging copy of production\")",
         ])
         |> or_fail_with("Expected the unlock with its reason")
       }),
@@ -286,7 +286,7 @@ pub fn tests() -> TestSuite {
         line
         |> should
         |> be_equal(
-          "down: unlocked (by dara at 2026-01-02T09:00:00Z, reason: staging copy of production)",
+          "down: unlocked (by dara at 2026-01-02T09:00:00Z, reason \"staging copy of production\")",
         )
         |> or_fail_with("Expected the unlock line")
       }),

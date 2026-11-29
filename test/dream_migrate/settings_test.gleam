@@ -2,8 +2,8 @@
 
 import dream_migrate/settings.{
   Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-  allow_out_of_order, command, folder, lock_down, lock_timeout_milliseconds,
-  settings, statement_timeout_milliseconds,
+  allow_out_of_order, command, folder, lock_timeout_milliseconds, settings,
+  statement_timeout_milliseconds,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -29,7 +29,6 @@ pub fn tests() -> TestSuite {
             allow_out_of_order: False,
             accept_changed_files: False,
             allow_locked_down: False,
-            lock_down: False,
             allow_missing_down: False,
             command: None,
           ))
@@ -52,7 +51,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: Some("gleam run -m proxy/migrate --"),
         ))
@@ -72,7 +70,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -92,7 +89,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -112,7 +108,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -134,7 +129,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: True,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -154,7 +148,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: True,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -174,31 +167,10 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: True,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
         |> or_fail_with("Expected only allow_locked_down to change")
-      }),
-      it("locks down after the migrations are applied", fn() {
-        // Act
-        let changed = settings() |> lock_down
-
-        // Assert
-        changed
-        |> should
-        |> be_equal(Settings(
-          folder: "priv/migrations",
-          lock_timeout_milliseconds: 60_000,
-          statement_timeout_milliseconds: 0,
-          allow_out_of_order: False,
-          accept_changed_files: False,
-          allow_locked_down: False,
-          lock_down: True,
-          allow_missing_down: False,
-          command: None,
-        ))
-        |> or_fail_with("Expected only lock_down to change")
       }),
       it("reads migrations that have no down section", fn() {
         // Act
@@ -214,7 +186,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: True,
           command: None,
         ))

@@ -1,9 +1,10 @@
 //// Tests for reading the arguments of the command line.
 
 import dream_migrate/cli/arguments.{
-  CreateCommand, CreateWithoutName, DownCommand, MigrateCommand, NoCommand,
-  NotTaken, ReasonWithoutText, RepairCommand, RepairWithoutName, StatusCommand,
-  UnknownCommand, UnlockDownCommand, ValidateCommand, parse_arguments,
+  CreateCommand, CreateWithoutName, DownCommand, LockDownCommand, MigrateCommand,
+  NoCommand, NotTaken, ReasonWithoutText, RepairCommand, RepairWithoutName,
+  StatusCommand, UnknownCommand, UnlockDownCommand, ValidateCommand,
+  parse_arguments,
 }
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -21,19 +22,18 @@ pub fn tests() -> TestSuite {
         command
         |> should
         |> be_ok()
-        |> be_equal(MigrateCommand(lock_down: False, allow_out_of_order: False))
+        |> be_equal(MigrateCommand(allow_out_of_order: False))
         |> or_fail_with("Expected the command")
       }),
-      it("reads migrate with its two flags", fn() {
+      it("reads migrate with --allow-out-of-order", fn() {
         // Act
-        let command =
-          parse_arguments(["migrate", "--lock-down", "--allow-out-of-order"])
+        let command = parse_arguments(["migrate", "--allow-out-of-order"])
 
         // Assert
         command
         |> should
         |> be_ok()
-        |> be_equal(MigrateCommand(lock_down: True, allow_out_of_order: True))
+        |> be_equal(MigrateCommand(allow_out_of_order: True))
         |> or_fail_with("Expected the command")
       }),
       it("reads status", fn() {
@@ -101,6 +101,28 @@ pub fn tests() -> TestSuite {
           accept_changed_files: True,
         ))
         |> or_fail_with("Expected the command")
+      }),
+      it("reads lock-down without a reason", fn() {
+        // Act
+        let command = parse_arguments(["lock-down"])
+
+        // Assert
+        command
+        |> should
+        |> be_ok()
+        |> be_equal(LockDownCommand(reason: None))
+        |> or_fail_with("Expected the command")
+      }),
+      it("reads lock-down with a reason", fn() {
+        // Act
+        let command = parse_arguments(["lock-down", "--reason", "production"])
+
+        // Assert
+        command
+        |> should
+        |> be_ok()
+        |> be_equal(LockDownCommand(reason: Some("production")))
+        |> or_fail_with("Expected the command and its reason")
       }),
       it("reads unlock-down without a reason", fn() {
         // Act
@@ -253,6 +275,34 @@ pub fn tests() -> TestSuite {
         )
         |> or_fail_with("Expected the arguments to be refused")
       }),
+      it("refuses the lock-down flag on migrate", fn() {
+        // Act
+        let command = parse_arguments(["migrate", "--lock-down"])
+
+        // Assert
+        command
+        |> should
+        |> be_error()
+        |> be_equal(
+          NotTaken(command: "migrate", word: "--lock-down", takes: [
+            "--allow-out-of-order",
+          ]),
+        )
+        |> or_fail_with("Expected the lock-down flag to be refused")
+      }),
+      it("refuses a flag that lock-down does not take", fn() {
+        // Act
+        let command = parse_arguments(["lock-down", "--json"])
+
+        // Assert
+        command
+        |> should
+        |> be_error()
+        |> be_equal(
+          NotTaken(command: "lock-down", word: "--json", takes: ["--reason"]),
+        )
+        |> or_fail_with("Expected the arguments to be refused")
+      }),
       it("refuses a flag that unlock-down does not take", fn() {
         // Act
         let command = parse_arguments(["unlock-down", "--json"])
@@ -318,7 +368,6 @@ pub fn tests() -> TestSuite {
         |> be_error()
         |> be_equal(
           NotTaken(command: "migrate", word: "now", takes: [
-            "--lock-down",
             "--allow-out-of-order",
           ]),
         )

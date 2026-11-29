@@ -28,7 +28,7 @@ pub fn tests() -> TestSuite {
           stdout: [],
           stderr: [
             "error: no command given",
-            "hint: commands: migrate, status, validate, down, unlock-down, repair, create",
+            "hint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create",
           ],
           exit_code: 1,
         ))

@@ -71,7 +71,7 @@ pub fn tests() -> TestSuite {
         ending: Halted,
         exit_code: 1,
         stdout: "",
-        stderr: "error: migrate does not take now\nhint: migrate takes: --lock-down, --allow-out-of-order\n",
+        stderr: "error: migrate does not take now\nhint: migrate takes: --allow-out-of-order\n",
       ))
       |> or_fail_with("Expected the argument error on stderr and exit code 1")
     }),

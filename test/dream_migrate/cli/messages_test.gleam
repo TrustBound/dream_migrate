@@ -32,7 +32,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([
           "error: no command given",
-          "hint: commands: migrate, status, validate, down, unlock-down, repair, create",
+          "hint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create",
         ])
         |> or_fail_with("Expected the lines of the page")
       }),
@@ -46,7 +46,7 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal([
           "error: frob is not a command",
-          "hint: commands: migrate, status, validate, down, unlock-down, repair, create",
+          "hint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create",
         ])
         |> or_fail_with("Expected the lines of the page")
       }),
@@ -145,6 +145,7 @@ pub fn tests() -> TestSuite {
             reason: PlanFault(DownLocked(
               locked_by: "migrator",
               locked_at: day_one(),
+              locked_reason: None,
             )),
           ))
 
@@ -174,6 +175,7 @@ pub fn tests() -> TestSuite {
             reason: PlanFault(DownLocked(
               locked_by: "migrator",
               locked_at: day_one(),
+              locked_reason: None,
             )),
           ))
 
@@ -212,7 +214,7 @@ pub fn tests() -> TestSuite {
         let lines =
           error_lines(
             error,
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             proxy_command,
           )
 
@@ -240,7 +242,7 @@ pub fn tests() -> TestSuite {
         let lines =
           error_lines(
             error,
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             proxy_command,
           )
 
@@ -268,7 +270,7 @@ pub fn tests() -> TestSuite {
         let lines =
           error_lines(
             error,
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             proxy_command,
           )
 
@@ -295,7 +297,7 @@ pub fn tests() -> TestSuite {
         let lines =
           error_lines(
             error,
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             proxy_command,
           )
 
@@ -343,7 +345,7 @@ pub fn tests() -> TestSuite {
         let lines =
           error_lines(
             error,
-            MigrateCommand(lock_down: False, allow_out_of_order: False),
+            MigrateCommand(allow_out_of_order: False),
             proxy_command,
           )
 
