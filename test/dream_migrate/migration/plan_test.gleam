@@ -620,7 +620,11 @@ pub fn tests() -> TestSuite {
         |> extract_cause()
         |> extract_reason()
         |> be_equal(
-          PlanFault(DownLocked(locked_by: "migrator", locked_at: day_three())),
+          PlanFault(DownLocked(
+            locked_by: "migrator",
+            locked_at: day_three(),
+            locked_reason: None,
+          )),
         )
         |> or_fail_with("Expected down to be locked by migrator on day three")
       }),

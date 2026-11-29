@@ -1,5 +1,5 @@
-//// Runs migrations: apply them, revert the newest one, unlock down,
-//// repair a failed one, check them, and create a new one.
+//// Runs migrations: apply them, revert the newest one, lock down and
+//// unlock down, repair a failed one, check them, and create a new one.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -27,6 +27,7 @@ import dream_migrate/database.{type Database, type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/error/messages.{locked_connection_error}
 import dream_migrate/migration/create.{create_file}
+import dream_migrate/migration/lock_down.{lock_on}
 import dream_migrate/migration/repair.{repair_on}
 import dream_migrate/migration/revert.{revert_on}
 import dream_migrate/migration/run.{Session, apply_on}
@@ -41,10 +42,7 @@ import gleam/time/timestamp.{system_time}
 /// Applies every pending migration of the folder of `settings`, in
 /// order, each in its own transaction unless its file says otherwise. The
 /// run holds one connection and the migration lock. It stops at the first
-/// migration that fails, and gives what ran. With the `lock_down` setting,
-/// the run locks down at its start, before any migration and whatever
-/// they do, when down is not locked yet. The Report of that run gives the
-/// lock row.
+/// migration that fails, and gives what ran.
 ///
 /// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -161,12 +159,44 @@ pub fn repair_migration(
   |> replace(Nil)
 }
 
+/// Locks down on this database, so that down refuses to run there, for
+/// example on production. It writes one closed lock row with `reason`
+/// when down is not locked, and the Report gives it: who wrote it, as the
+/// database recorded, and when. It writes nothing when down is locked
+/// already, and the Report has no lock change. `unlock_down` unlocks it.
+///
+/// ### Lock down a production database <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/lock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/migration.{lock_down}
+/// import dream_migrate/postgres.{postgres}
+/// import dream_migrate/report.{type Report}
+/// import dream_migrate/settings.{settings}
+/// import dream_postgres/config.{type Config}
+/// import gleam/option.{Some}
+///
+/// /// Locks down on a production database, so down refuses to run there.
+/// pub fn lock_production(config: Config) -> Result(Report, Error(MigrateError)) {
+///   lock_down(postgres(config), settings(), reason: Some("production"))
+/// }
+/// ```
+pub fn lock_down(
+  database: Database(connection),
+  settings: Settings,
+  reason reason: Option(String),
+) -> Result(Report, Error(MigrateError)) {
+  let run = fn(connection) { lock_on(Session(database:, connection:), reason) }
+  database.with_locked_connection(settings, run)
+  |> locked_result
+}
+
 /// Unlocks down on this database. It writes one closed unlock row with
 /// `reason` when down is locked, and the Report gives it: who wrote it,
 /// as the database recorded, and when. It writes nothing when down is not
-/// locked, and the Report has no lock change. Down is locked by a run of
-/// `apply_migrations` with the `lock_down` setting, and the next such run
-/// locks it again.
+/// locked, and the Report has no lock change. `lock_down` locks it
+/// again.
 ///
 /// ### Unlock down on a restored copy <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/unlock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///

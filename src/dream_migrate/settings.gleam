@@ -41,8 +41,6 @@ pub type Settings {
     accept_changed_files: Bool,
     /// Whether down may run while down is locked.
     allow_locked_down: Bool,
-    /// Whether a run of up locks down at its start.
-    lock_down: Bool,
     /// Whether a migration file may have no down section.
     allow_missing_down: Bool,
     /// The command that runs the migrations of the app, as the hints of
@@ -81,7 +79,6 @@ pub fn settings() -> Settings {
     allow_out_of_order: False,
     accept_changed_files: False,
     allow_locked_down: False,
-    lock_down: False,
     allow_missing_down: False,
     command: None,
   )
@@ -271,25 +268,6 @@ pub fn accept_changed_files(current: Settings) -> Settings {
 /// ```
 pub fn allow_locked_down(current: Settings) -> Settings {
   Settings(..current, allow_locked_down: True)
-}
-
-/// Locks down at the start of a run of up, before any migration, for a
-/// production database.
-///
-/// ### Settings for a production deploy <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/production_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_migrate/settings.{type Settings, lock_down, settings}
-///
-/// /// The settings of a production deploy: each run locks down before
-/// /// it applies any migration.
-/// pub fn production_settings() -> Settings {
-///   settings()
-///   |> lock_down
-/// }
-/// ```
-pub fn lock_down(current: Settings) -> Settings {
-  Settings(..current, lock_down: True)
 }
 
 /// Reads a migration file that has no down section. Such a migration

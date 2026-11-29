@@ -33,5 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file. A broken file is refused with its path and line.
 - `dream_migrate/settings`: `settings()` and its pipe setters `folder`,
   `lock_timeout_milliseconds`, `statement_timeout_milliseconds`,
-  `allow_out_of_order`, `accept_changed_files`, `allow_locked_down`,
-  `lock_down` and `allow_missing_down`.
+  `allow_out_of_order`, `accept_changed_files`, `allow_locked_down` and
+  `allow_missing_down`.
+- `lock_down` in `dream_migrate/migration`, and the `lock-down` command:
+  one lock row with an optional reason. Down is locked only by it, and a
+  database that is locked already gets no second row.

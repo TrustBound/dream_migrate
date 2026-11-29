@@ -29,7 +29,6 @@ import snippets/emergency_settings.{
 import snippets/failed_sql_state.{failed_sql_state}
 import snippets/failure_text.{failure_text}
 import snippets/fault_location.{fault_location}
-import snippets/production_settings.{production_settings}
 
 pub fn tests() -> TestSuite {
   describe("the code of the docs", [
@@ -177,31 +176,10 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
         |> or_fail_with("Expected the settings of app_settings")
-      }),
-      it("locks down a production database", fn() {
-        // Act
-        let chosen = production_settings()
-
-        // Assert
-        chosen
-        |> should
-        |> be_equal(Settings(
-          folder: "priv/migrations",
-          lock_timeout_milliseconds: 60_000,
-          statement_timeout_milliseconds: 0,
-          allow_out_of_order: False,
-          accept_changed_files: False,
-          allow_locked_down: False,
-          lock_down: True,
-          allow_missing_down: False,
-          command: None,
-        ))
-        |> or_fail_with("Expected the settings of production_settings")
       }),
       it("lets a hotfix run out of order", fn() {
         // Act
@@ -217,7 +195,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: True,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -237,7 +214,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: True,
           allow_locked_down: True,
-          lock_down: False,
           allow_missing_down: False,
           command: None,
         ))
@@ -257,7 +233,6 @@ pub fn tests() -> TestSuite {
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
-          lock_down: False,
           allow_missing_down: True,
           command: None,
         ))
@@ -294,7 +269,7 @@ pub fn tests() -> TestSuite {
           ending: Halted,
           exit_code: 1,
           stdout: "",
-          stderr: "error: no command given\nhint: commands: migrate, status, validate, down, unlock-down, repair, create\n",
+          stderr: "error: no command given\nhint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create\n",
         ))
         |> or_fail_with("Expected the error on stderr and exit code 1")
       }),

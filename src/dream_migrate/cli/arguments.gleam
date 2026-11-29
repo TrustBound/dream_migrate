@@ -9,10 +9,11 @@ import gleam/string.{starts_with}
 
 /// A command of the command line, with its flags.
 pub type Command {
-  MigrateCommand(lock_down: Bool, allow_out_of_order: Bool)
+  MigrateCommand(allow_out_of_order: Bool)
   StatusCommand(json: Bool)
   ValidateCommand
   DownCommand(allow_locked_down: Bool, accept_changed_files: Bool)
+  LockDownCommand(reason: Option(String))
   UnlockDownCommand(reason: Option(String))
   RepairCommand(migration: String, reason: Option(String))
   CreateCommand(name: String)
@@ -40,6 +41,7 @@ type CommandName {
   Status
   Validate
   Down
+  LockDown
   UnlockDown
   Repair
   Create
@@ -80,6 +82,7 @@ fn command_name(command: String) -> Result(CommandName, ArgumentError) {
     "status" -> Ok(Status)
     "validate" -> Ok(Validate)
     "down" -> Ok(Down)
+    "lock-down" -> Ok(LockDown)
     "unlock-down" -> Ok(UnlockDown)
     "repair" -> Ok(Repair)
     "create" -> Ok(Create)
@@ -93,6 +96,7 @@ fn command_word(name: CommandName) -> String {
     Status -> "status"
     Validate -> "validate"
     Down -> "down"
+    LockDown -> "lock-down"
     UnlockDown -> "unlock-down"
     Repair -> "repair"
     Create -> "create"
@@ -102,10 +106,10 @@ fn command_word(name: CommandName) -> String {
 /// The flags that a command takes.
 fn command_flags(name: CommandName) -> List(String) {
   case name {
-    Migrate -> ["--lock-down", "--allow-out-of-order"]
+    Migrate -> ["--allow-out-of-order"]
     Status -> ["--json"]
     Down -> ["--allow-locked-down", "--accept-changed-files"]
-    UnlockDown | Repair -> [reason_flag]
+    LockDown | UnlockDown | Repair -> [reason_flag]
     Validate | Create -> []
   }
 }
@@ -198,10 +202,12 @@ fn build_command(
 ) -> Result(Command, ArgumentError) {
   case name {
     Migrate ->
-      Ok(MigrateCommand(
-        lock_down: has_flag(words, "--lock-down"),
-        allow_out_of_order: has_flag(words, "--allow-out-of-order"),
-      ))
+      Ok(
+        MigrateCommand(allow_out_of_order: has_flag(
+          words,
+          "--allow-out-of-order",
+        )),
+      )
     Status -> Ok(StatusCommand(json: has_flag(words, "--json")))
     Validate -> Ok(ValidateCommand)
     Down ->
@@ -209,6 +215,7 @@ fn build_command(
         allow_locked_down: has_flag(words, "--allow-locked-down"),
         accept_changed_files: has_flag(words, "--accept-changed-files"),
       ))
+    LockDown -> Ok(LockDownCommand(reason: reason_of(words)))
     UnlockDown -> Ok(UnlockDownCommand(reason: reason_of(words)))
     Repair ->
       name_of(words)
