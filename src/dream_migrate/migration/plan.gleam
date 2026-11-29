@@ -1,4 +1,4 @@
-//// The plan of a run: what to apply, and what to refuse. The plan is a
+//// The plan of a run: what to apply or revert, and what to refuse. The plan is a
 //// pure function of the migration folder, the applied migrations, the
 //// history and the settings. It reads no database.
 
@@ -8,7 +8,7 @@ import dream_migrate/database.{
 }
 import dream_migrate/error.{
   type MigrateError, AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied,
-  MigrateError, OutOfOrder, PlanFault,
+  FileFault, MigrateError, MissingDownSection, OutOfOrder, PlanFault,
 }
 import dream_migrate/error/messages.{migrate_error_to_error}
 import dream_migrate/migration/folder.{
@@ -22,7 +22,7 @@ import gleam/int.{to_string}
 import gleam/list.{any, filter, find, last, map, max, try_each}
 import gleam/option.{type Option, None, Some, from_result, map as map_option}
 import gleam/order.{type Order, Lt}
-import gleam/result.{map_error, try}
+import gleam/result.{map_error, replace_error, try}
 import gleam/string.{concat, pad_start}
 import gleam/time/calendar.{month_to_int, utc_offset}
 import gleam/time/timestamp.{type Timestamp, compare, to_calendar}
@@ -75,6 +75,65 @@ fn checked_plan_up(
     repeatables: filter(folder.repeatables, needs_run(_, history)),
     crashed_runs: filter(history, is_running),
   ))
+}
+
+/// What a run of down reverts.
+pub type DownPlan {
+  /// No migration is applied, so there is nothing to revert.
+  NothingToRevert
+  /// Revert `migration` with `down`, the SQL of its down section.
+  RevertMigration(migration: Migration, down: String)
+}
+
+/// The plan of down: the newest applied migration. It refuses to run
+/// while a failed migration is not repaired, when the file of that
+/// migration is missing or changed, and when the file has no down
+/// section.
+pub fn plan_down(
+  folder: Folder,
+  applied: List(AppliedMigration),
+  history: List(HistoryRow),
+  settings: Settings,
+) -> Result(DownPlan, Error(MigrateError)) {
+  checked_plan_down(folder, applied, history, settings)
+  |> map_error(migrate_error_to_error)
+}
+
+fn checked_plan_down(
+  folder: Folder,
+  applied: List(AppliedMigration),
+  history: List(HistoryRow),
+  settings: Settings,
+) -> Result(DownPlan, MigrateError) {
+  use Nil <- try(refuse_blocking_failure(history))
+  case max(applied, by_created_at) {
+    Ok(newest) -> plan_revert(newest, folder, settings)
+    Error(Nil) -> Ok(NothingToRevert)
+  }
+}
+
+fn plan_revert(
+  newest: AppliedMigration,
+  folder: Folder,
+  settings: Settings,
+) -> Result(DownPlan, MigrateError) {
+  use migration <- try(
+    find(folder.migrations, is_file_of(_, newest))
+    |> replace_error(file_missing(newest, settings.folder)),
+  )
+  use Nil <- try(check_hash(migration, [newest]))
+  down_section(migration)
+}
+
+fn down_section(migration: Migration) -> Result(DownPlan, MigrateError) {
+  case migration.down {
+    Some(down) -> Ok(RevertMigration(migration:, down:))
+    None ->
+      Error(MigrateError(
+        path: Some(migration.path),
+        reason: FileFault(MissingDownSection),
+      ))
+  }
 }
 
 /// Whether down is locked: the latest lock or unlock row is a lock.

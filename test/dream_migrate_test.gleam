@@ -16,6 +16,7 @@ import dream_migrate/postgres/reads_test
 import dream_migrate/postgres/steps_test
 import dream_migrate/postgres/tables_test
 import dream_migrate/postgres/writes_test
+import dream_migrate/revert_test
 import dream_migrate/settings_test
 import dream_migrate/snippets_test
 import dream_test/coverage.{
@@ -40,6 +41,7 @@ pub fn main() -> Nil {
     writes_test.tests(),
     steps_test.tests(),
     migration_test.tests(),
+    revert_test.tests(),
     check_test.tests(),
     plan_test.tests(),
     repair_test.tests(),

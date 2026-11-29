@@ -121,8 +121,8 @@ pub type FileReason {
   MissingEndMarker(line: Int)
   /// The file has text after its `--- migration:end` line.
   TextAfterEndMarker(line: Int)
-  /// A migration file has no down section, and missing down sections are
-  /// not allowed.
+  /// A migration file has no down section. Either missing down sections
+  /// are not allowed, or down was asked to revert this migration.
   MissingDownSection
 }
 

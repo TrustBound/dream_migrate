@@ -1,5 +1,6 @@
 //// One run of up on a locked connection: upgrade the tables, read the
-//// folder and the database, plan, and apply each pending migration.
+//// folder and the database, plan, and apply each pending migration. It
+//// also runs one attempt of a migration, by the path of its file.
 
 import dream_errors.{type Error}
 import dream_migrate/database.{
@@ -10,9 +11,9 @@ import dream_migrate/database.{
 }
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseReason, type DatabaseStep,
-  type MigrateError, DatabaseFault, InTransaction, MigrateError, MigrationFailed,
-  MigrationNotRecorded, NoTransaction, ReadingApplied, ReadingHistory,
-  UpgradingTables, WritingHistory,
+  type MigrateError, type Transaction, DatabaseFault, InTransaction,
+  MigrateError, MigrationFailed, MigrationNotRecorded, NoTransaction,
+  ReadingApplied, ReadingHistory, UpgradingTables, WritingHistory,
 }
 import dream_migrate/error/messages.{
   database_step_error, migrate_error_to_error, shared_timestamps_error,
@@ -25,8 +26,8 @@ import dream_migrate/migration/plan.{
 }
 import dream_migrate/migration/settle.{settled_outcome}
 import dream_migrate/report.{
-  type Outcome, type Ran, type Report, Applied, Failed, Ran, Report, RolledBack,
-  Running, Up,
+  type Action, type Outcome, type Ran, type Report, Applied, Failed, Ran, Report,
+  RolledBack, Running, Up,
 }
 import dream_migrate/settings.{type Settings}
 import gleam/list.{append, contains, filter, try_each, try_map}
@@ -44,30 +45,54 @@ pub fn apply_on(
   session: Session(connection),
   settings: Settings,
 ) -> Result(Report, Error(MigrateError)) {
-  let Session(database:, connection:) = session
-  use Nil <- try(upgrade(session))
-  use folder <- try(read_folder(settings))
-  use applied <- try(
-    database.read_applied(connection) |> map_error(step_error(ReadingApplied)),
-  )
-  use history <- try(read_history(session))
-  use Nil <- try(
-    filter(history, is_running)
-    |> try_each(settle_row(session, _, #(folder, applied))),
-  )
-  use history <- try(read_history(session))
-  use up_plan <- try(plan_up(folder, applied, history, settings))
+  use state <- try(prepare_run(session, settings))
+  use up_plan <- try(plan_up(
+    state.folder,
+    state.applied,
+    state.history,
+    settings,
+  ))
   use migrations_ran <- try(
     try_map(up_plan.pending, apply_migration(
       session,
       _,
-      order_of(up_plan, applied),
+      order_of(up_plan, state.applied),
     )),
   )
   use repeatables_ran <- try(
     try_map(up_plan.repeatables, apply_repeatable(session, _)),
   )
   Ok(Report(ran: append(migrations_ran, repeatables_ran)))
+}
+
+/// The folder and the records of the database that a run plans from.
+pub type RunState {
+  RunState(
+    folder: Folder,
+    applied: List(AppliedMigration),
+    history: List(HistoryRow),
+  )
+}
+
+/// Upgrades the tables, reads the folder and the database, and closes
+/// each row that a crashed run left running.
+pub fn prepare_run(
+  session: Session(connection),
+  settings: Settings,
+) -> Result(RunState, Error(MigrateError)) {
+  let Session(database:, connection:) = session
+  use Nil <- try(upgrade(session))
+  use folder <- try(read_folder(settings))
+  use applied <- try(
+    database.read_applied(connection) |> map_error(step_error(ReadingApplied)),
+  )
+  use unsettled_history <- try(read_history(session))
+  use Nil <- try(
+    filter(unsettled_history, is_running)
+    |> try_each(settle_row(session, _, #(folder, applied))),
+  )
+  use history <- try(read_history(session))
+  Ok(RunState(folder:, applied:, history:))
 }
 
 /// Makes or upgrades the tables of Dream Migrate.
@@ -121,12 +146,14 @@ fn step_error(
   database_step_error(step, _)
 }
 
-/// One migration or repeatable file to apply: its path, its name in the
-/// history, its hash, its SQL and its bookkeeping.
-type Attempt {
+/// One migration or repeatable file to run: its path, its name in the
+/// history, the action of its history row, its hash, its SQL and its
+/// bookkeeping.
+pub type Attempt {
   Attempt(
     path: String,
     name: String,
+    action: Action,
     sha256: String,
     sql: String,
     bookkeeping: Bookkeeping,
@@ -160,13 +187,8 @@ fn apply_migration(
   migration: Migration,
   order: Order,
 ) -> Result(Ran, Error(MigrateError)) {
-  let attempt =
-    migration_attempt(migration, out_of_order_after(migration, order))
-  use id <- try(start_up_run(session, attempt))
-  case migration.transaction {
-    InTransaction -> apply_in_transaction(session, attempt, id)
-    NoTransaction -> apply_without_transaction(session, attempt, id)
-  }
+  migration_attempt(migration, out_of_order_after(migration, order))
+  |> run_attempt(session, _, migration.transaction)
 }
 
 /// Applies a repeatable file, always in its own transaction.
@@ -174,17 +196,24 @@ fn apply_repeatable(
   session: Session(connection),
   repeatable: Repeatable,
 ) -> Result(Ran, Error(MigrateError)) {
-  let attempt = repeatable_attempt(repeatable)
-  use id <- try(start_up_run(session, attempt))
-  apply_in_transaction(session, attempt, id)
+  run_attempt(session, repeatable_attempt(repeatable), InTransaction)
 }
 
-fn start_up_run(
+/// Starts the running history row of an attempt, then runs its SQL inside
+/// or outside a transaction, and closes the row.
+pub fn run_attempt(
   session: Session(connection),
   attempt: Attempt,
-) -> Result(Int, Error(MigrateError)) {
-  session.database.start_run(session.connection, up_run(attempt))
-  |> map_error(step_error(WritingHistory))
+  transaction: Transaction,
+) -> Result(Ran, Error(MigrateError)) {
+  use id <- try(
+    session.database.start_run(session.connection, attempt_run(attempt))
+    |> map_error(step_error(WritingHistory)),
+  )
+  case transaction {
+    InTransaction -> apply_in_transaction(session, attempt, id)
+    NoTransaction -> apply_without_transaction(session, attempt, id)
+  }
 }
 
 fn apply_in_transaction(
@@ -258,7 +287,7 @@ fn close_applied(
 }
 
 fn applied_ran(attempt: Attempt) -> Ran {
-  Ran(migration: attempt.name, action: Up, outcome: Applied)
+  Ran(migration: attempt.name, action: attempt.action, outcome: Applied)
 }
 
 /// Closes the row with the outcome and the failure, then gives the error
@@ -294,9 +323,9 @@ fn failed_error(
   ))
 }
 
-fn up_run(attempt: Attempt) -> NewRun {
+fn attempt_run(attempt: Attempt) -> NewRun {
   NewRun(
-    action: Up,
+    action: attempt.action,
     migration: Some(attempt.name),
     sha256: Some(attempt.sha256),
     outcome: Running,
@@ -319,6 +348,7 @@ fn migration_attempt(
   Attempt(
     path: migration.path,
     name: migration.name_with_timestamp,
+    action: Up,
     sha256: migration.sha256,
     sql: migration.up,
     bookkeeping: InsertApplied(
@@ -334,6 +364,7 @@ fn repeatable_attempt(repeatable: Repeatable) -> Attempt {
   Attempt(
     path: repeatable.path,
     name: repeatable_history_name(repeatable),
+    action: Up,
     sha256: repeatable.sha256,
     sql: repeatable.up,
     bookkeeping: NoBookkeeping,
