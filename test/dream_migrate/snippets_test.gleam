@@ -22,7 +22,6 @@ import matchers/be_connect_failed.{be_connect_failed}
 import matchers/extract_sql_state.{extract_sql_state}
 import snippets/app_database.{app_database}
 import snippets/app_settings.{app_settings}
-import snippets/client_deadline_settings.{client_deadline_settings}
 import snippets/command_settings.{command_settings}
 import snippets/emergency_settings.{
   forward_only_settings, hotfix_settings, revert_settings,
@@ -175,7 +174,6 @@ pub fn tests() -> TestSuite {
           folder: "db/migrations",
           lock_timeout_milliseconds: 10_000,
           statement_timeout_milliseconds: 900_000,
-          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -196,7 +194,6 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
-          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -217,7 +214,6 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
-          query_timeout_milliseconds: None,
           allow_out_of_order: True,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -238,7 +234,6 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
-          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: True,
           allow_locked_down: True,
@@ -259,7 +254,6 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
-          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -268,20 +262,6 @@ pub fn tests() -> TestSuite {
           command: None,
         ))
         |> or_fail_with("Expected the settings of forward_only_settings")
-      }),
-    ]),
-    group("a client deadline", [
-      it("gives up on a query after 20 minutes", fn() {
-        // Act
-        let chosen = client_deadline_settings()
-
-        // Assert
-        chosen
-        |> should
-        |> be_equal(
-          Settings(..settings(), query_timeout_milliseconds: Some(1_200_000)),
-        )
-        |> or_fail_with("Expected a query timeout of 20 minutes")
       }),
     ]),
     group("the database of an app", [

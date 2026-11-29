@@ -33,9 +33,6 @@ pub type Settings {
     /// How long a statement may run before it is stopped, in milliseconds.
     /// `0` means no limit.
     statement_timeout_milliseconds: Int,
-    /// How long the database client waits for one query, in milliseconds.
-    /// `None` means the client waits as long as the server runs it.
-    query_timeout_milliseconds: Option(Int),
     /// Whether a pending migration older than the newest applied one may
     /// run.
     allow_out_of_order: Bool,
@@ -56,8 +53,7 @@ pub type Settings {
 }
 
 /// The default settings: the folder `priv/migrations`, a lock timeout of
-/// 60 seconds, no statement timeout, no query timeout of the client, and
-/// every on/off setting off. No command is set for the hints.
+/// 60 seconds, no statement timeout, and every on/off setting off. No command is set for the hints.
 ///
 /// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -82,7 +78,6 @@ pub fn settings() -> Settings {
     folder: "priv/migrations",
     lock_timeout_milliseconds: 60_000,
     statement_timeout_milliseconds: 0,
-    query_timeout_milliseconds: None,
     allow_out_of_order: False,
     accept_changed_files: False,
     allow_locked_down: False,
@@ -169,31 +164,6 @@ pub fn statement_timeout_milliseconds(
   milliseconds: Int,
 ) -> Settings {
   Settings(..current, statement_timeout_milliseconds: milliseconds)
-}
-
-/// Makes the database client give up on a query that takes longer than
-/// `milliseconds`. Without it, the client waits as long as the server runs
-/// the query.
-///
-/// ### Settings with a client deadline <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/client_deadline_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
-///
-/// ```gleam
-/// import dream_migrate/settings.{
-///   type Settings, query_timeout_milliseconds, settings,
-/// }
-///
-/// /// The settings of an app whose database client gives up on a query after
-/// /// 20 minutes.
-/// pub fn client_deadline_settings() -> Settings {
-///   settings()
-///   |> query_timeout_milliseconds(1_200_000)
-/// }
-/// ```
-pub fn query_timeout_milliseconds(
-  current: Settings,
-  milliseconds: Int,
-) -> Settings {
-  Settings(..current, query_timeout_milliseconds: Some(milliseconds))
 }
 
 /// Runs a pending migration that is older than the newest applied one. Its
