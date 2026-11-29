@@ -3,9 +3,10 @@
 
 import dream_errors.{type Error}
 import dream_migrate/database.{
-  type AppliedMigration, type Database, type HistoryRow, type NewRun, type Step,
-  type StepFailure, type UpgradeFailure, BookkeepingFailed, InsertApplied,
-  NewRun, RunEnd, SectionFailed, SharedTimestamps, Step, UpgradeFailed,
+  type AppliedMigration, type Bookkeeping, type Database, type HistoryRow,
+  type NewRun, type Step, type StepFailure, type UpgradeFailure,
+  BookkeepingFailed, InsertApplied, NewRun, NoBookkeeping, RunEnd, SectionFailed,
+  SharedTimestamps, Step, UpgradeFailed,
 }
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseReason, type DatabaseStep,
@@ -16,15 +17,17 @@ import dream_migrate/error.{
 import dream_migrate/error/messages.{
   database_step_error, migrate_error_to_error, shared_timestamps_error,
 }
-import dream_migrate/migration/folder.{type Folder, type Migration, read_folder}
-import dream_migrate/migration/plan.{plan_up}
+import dream_migrate/migration/folder.{
+  type Folder, type Migration, type Repeatable, read_folder,
+}
+import dream_migrate/migration/plan.{plan_up, repeatable_history_name}
 import dream_migrate/migration/settle.{settled_outcome}
 import dream_migrate/report.{
   type Outcome, type Ran, type Report, Applied, Failed, Ran, Report, RolledBack,
   Running, Up,
 }
 import dream_migrate/settings.{type Settings}
-import gleam/list.{filter, try_each, try_map}
+import gleam/list.{append, filter, try_each, try_map}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace, try}
 
@@ -52,8 +55,13 @@ pub fn apply_on(
   )
   use history <- try(read_history(session))
   use up_plan <- try(plan_up(folder, applied, history, settings))
-  use ran <- try(try_map(up_plan.pending, apply_migration(session, _)))
-  Ok(Report(ran:))
+  use migrations_ran <- try(
+    try_map(up_plan.pending, apply_migration(session, _)),
+  )
+  use repeatables_ran <- try(
+    try_map(up_plan.repeatables, apply_repeatable(session, _)),
+  )
+  Ok(Report(ran: append(migrations_ran, repeatables_ran)))
 }
 
 /// Makes or upgrades the tables of Dream Migrate.
@@ -107,53 +115,81 @@ fn step_error(
   database_step_error(step, _)
 }
 
+/// One migration or repeatable file to apply: its path, its name in the
+/// history, its hash, its SQL and its bookkeeping.
+type Attempt {
+  Attempt(
+    path: String,
+    name: String,
+    sha256: String,
+    sql: String,
+    bookkeeping: Bookkeeping,
+  )
+}
+
 fn apply_migration(
   session: Session(connection),
   migration: Migration,
 ) -> Result(Ran, Error(MigrateError)) {
-  use id <- try(
-    session.database.start_run(session.connection, up_run(migration))
-    |> map_error(step_error(WritingHistory)),
-  )
+  let attempt = migration_attempt(migration)
+  use id <- try(start_up_run(session, attempt))
   case migration.transaction {
-    InTransaction -> apply_in_transaction(session, migration, id)
-    NoTransaction -> apply_without_transaction(session, migration, id)
+    InTransaction -> apply_in_transaction(session, attempt, id)
+    NoTransaction -> apply_without_transaction(session, attempt, id)
   }
+}
+
+/// Applies a repeatable file, always in its own transaction.
+fn apply_repeatable(
+  session: Session(connection),
+  repeatable: Repeatable,
+) -> Result(Ran, Error(MigrateError)) {
+  let attempt = repeatable_attempt(repeatable)
+  use id <- try(start_up_run(session, attempt))
+  apply_in_transaction(session, attempt, id)
+}
+
+fn start_up_run(
+  session: Session(connection),
+  attempt: Attempt,
+) -> Result(Int, Error(MigrateError)) {
+  session.database.start_run(session.connection, up_run(attempt))
+  |> map_error(step_error(WritingHistory))
 }
 
 fn apply_in_transaction(
   session: Session(connection),
-  migration: Migration,
+  attempt: Attempt,
   id: Int,
 ) -> Result(Ran, Error(MigrateError)) {
-  let step = up_step(migration, id)
+  let step = attempt_step(attempt, id)
   case session.database.run_in_transaction(session.connection, step) {
-    Ok(Nil) -> close_applied(session, migration, id)
+    Ok(Nil) -> close_applied(session, attempt, id)
     Error(failure) ->
       close_failed(
         session,
         #(id, RolledBack, failure),
-        failed_error(migration, MigrationFailed(InTransaction, failure)),
+        failed_error(attempt, MigrationFailed(InTransaction, failure)),
       )
   }
 }
 
 fn apply_without_transaction(
   session: Session(connection),
-  migration: Migration,
+  attempt: Attempt,
   id: Int,
 ) -> Result(Ran, Error(MigrateError)) {
-  let step = up_step(migration, id)
+  let step = attempt_step(attempt, id)
   case session.database.run_without_transaction(session.connection, step) {
-    Ok(Nil) -> Ok(applied_ran(migration))
+    Ok(Nil) -> Ok(applied_ran(attempt))
     Error(step_failure) ->
-      close_step_failure(session, migration, #(id, step_failure))
+      close_step_failure(session, attempt, #(id, step_failure))
   }
 }
 
 fn close_step_failure(
   session: Session(connection),
-  migration: Migration,
+  attempt: Attempt,
   failed_step: #(Int, StepFailure),
 ) -> Result(Ran, Error(MigrateError)) {
   case failed_step {
@@ -161,13 +197,13 @@ fn close_step_failure(
       close_failed(
         session,
         #(id, section_outcome(failure), failure),
-        failed_error(migration, MigrationFailed(NoTransaction, failure)),
+        failed_error(attempt, MigrationFailed(NoTransaction, failure)),
       )
     #(id, BookkeepingFailed(failure)) ->
       close_failed(
         session,
         #(id, Failed, failure),
-        failed_error(migration, MigrationNotRecorded(failure)),
+        failed_error(attempt, MigrationNotRecorded(failure)),
       )
   }
 }
@@ -184,15 +220,15 @@ fn section_outcome(failure: DatabaseFailure) -> Outcome {
 
 fn close_applied(
   session: Session(connection),
-  migration: Migration,
+  attempt: Attempt,
   id: Int,
 ) -> Result(Ran, Error(MigrateError)) {
   close_run(session, id, Applied, None)
-  |> replace(applied_ran(migration))
+  |> replace(applied_ran(attempt))
 }
 
-fn applied_ran(migration: Migration) -> Ran {
-  Ran(migration: migration.name_with_timestamp, action: Up, outcome: Applied)
+fn applied_ran(attempt: Attempt) -> Ran {
+  Ran(migration: attempt.name, action: Up, outcome: Applied)
 }
 
 /// Closes the row with the outcome and the failure, then gives the error
@@ -219,20 +255,20 @@ fn close_run(
 }
 
 fn failed_error(
-  migration: Migration,
+  attempt: Attempt,
   reason: DatabaseReason,
 ) -> Error(MigrateError) {
   migrate_error_to_error(MigrateError(
-    path: Some(migration.path),
+    path: Some(attempt.path),
     reason: DatabaseFault(reason),
   ))
 }
 
-fn up_run(migration: Migration) -> NewRun {
+fn up_run(attempt: Attempt) -> NewRun {
   NewRun(
     action: Up,
-    migration: Some(migration.name_with_timestamp),
-    sha256: Some(migration.sha256),
+    migration: Some(attempt.name),
+    sha256: Some(attempt.sha256),
     outcome: Running,
     reason: None,
     repairs: None,
@@ -242,14 +278,30 @@ fn up_run(migration: Migration) -> NewRun {
   )
 }
 
-fn up_step(migration: Migration, history_id: Int) -> Step {
-  Step(
-    history_id:,
+fn attempt_step(attempt: Attempt, history_id: Int) -> Step {
+  Step(sql: attempt.sql, bookkeeping: attempt.bookkeeping, history_id:)
+}
+
+fn migration_attempt(migration: Migration) -> Attempt {
+  Attempt(
+    path: migration.path,
+    name: migration.name_with_timestamp,
+    sha256: migration.sha256,
     sql: migration.up,
     bookkeeping: InsertApplied(
       name: migration.name,
       sha256: migration.sha256,
       created_at: migration.created_at,
     ),
+  )
+}
+
+fn repeatable_attempt(repeatable: Repeatable) -> Attempt {
+  Attempt(
+    path: repeatable.path,
+    name: repeatable_history_name(repeatable),
+    sha256: repeatable.sha256,
+    sql: repeatable.up,
+    bookkeeping: NoBookkeeping,
   )
 }

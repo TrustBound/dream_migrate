@@ -89,6 +89,16 @@ pub fn tests() -> TestSuite {
               action: Up,
               outcome: Applied,
             ),
+            Ran(
+              migration: "repeatable/1_widget_kinds",
+              action: Up,
+              outcome: Applied,
+            ),
+            Ran(
+              migration: "repeatable/2_widget_sizes",
+              action: Up,
+              outcome: Applied,
+            ),
           ]),
         )
         |> or_fail_with("Expected the six migrations, in order")
@@ -120,14 +130,12 @@ pub fn tests() -> TestSuite {
         outcomes
         |> should
         |> be_equal([
-          "applied",
-          "applied",
-          "applied",
-          "applied",
-          "applied",
-          "applied",
+          "applied", "applied", "applied", "applied", "applied", "applied",
+          "applied", "applied",
         ])
-        |> or_fail_with("Expected six applied rows")
+        |> or_fail_with(
+          "Expected six migrations and two repeatable files applied",
+        )
       }),
     ]),
     group("a migration that fails inside a transaction", [
@@ -580,6 +588,130 @@ pub fn tests() -> TestSuite {
           "20260102090000-index_widget_parts was already repaired by dream at ",
         )
         |> or_fail_with("Expected the name of the role that repaired it")
+      }),
+    ]),
+    group("repeatable files", [
+      it("runs a repeatable file once", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/repeatable_v1")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/repeatable_v1")
+
+        // Assert
+        report
+        |> should
+        |> be_ok()
+        |> be_equal(Report(ran: []))
+        |> or_fail_with("Expected nothing to run the second time")
+      }),
+      it("runs a repeatable file again when it changed", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/repeatable_v1")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/repeatable_v2")
+
+        // Assert
+        report
+        |> should
+        |> be_ok()
+        |> be_equal(
+          Report(ran: [
+            Ran(
+              migration: "repeatable/1_widget_kinds",
+              action: Up,
+              outcome: Applied,
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected the changed file to run")
+      }),
+      it("keeps what a changed repeatable file wrote", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/repeatable_v1")
+        let _second = migrate(config, "test/fixtures/runs/repeatable_v2")
+
+        // Act
+        let names = read_texts(config, "SELECT name FROM widget_kinds")
+
+        // Assert
+        names
+        |> should
+        |> be_equal(["Gear wheel"])
+        |> or_fail_with("Expected the new name")
+      }),
+      it("changes nothing when a repeatable file is deleted", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/repeatable_v1")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/repeatable_removed")
+
+        // Assert
+        report
+        |> should
+        |> be_ok()
+        |> be_equal(Report(ran: []))
+        |> or_fail_with("Expected nothing to run")
+      }),
+      it(
+        "rolls back a repeatable file that fails, and gives what the database said",
+        fn() {
+          use config <- with_test_database()
+          // Arrange
+
+          // Act
+          let report = migrate(config, "test/fixtures/runs/repeatable_failing")
+
+          // Assert
+          report
+          |> should
+          |> be_error()
+          |> extract_database_failure()
+          |> be_some()
+          |> extract_sql_state()
+          |> be_some()
+          |> be_equal("23502")
+          |> or_fail_with("Expected a not-null violation")
+        },
+      ),
+      it("records a repeatable file that failed as rolled back", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/repeatable_failing")
+
+        // Act
+        let outcomes = read_texts(config, outcomes_sql)
+
+        // Assert
+        outcomes
+        |> should
+        |> be_equal(["applied", "rolled_back"])
+        |> or_fail_with("Expected the repeatable row rolled back")
+      }),
+      it("tries a failed repeatable file again on the next run", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/repeatable_failing")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/repeatable_failing")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_database_failure()
+        |> be_some()
+        |> extract_sql_state()
+        |> be_some()
+        |> be_equal("23502")
+        |> or_fail_with("Expected the file to run and fail again")
       }),
     ]),
     group("a run that cannot start", [
