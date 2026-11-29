@@ -160,8 +160,8 @@ pub fn tests() -> TestSuite {
         files
         |> should
         |> parse_as_migration_files()
-        |> have_length(5)
-        |> or_fail_with("Expected all 5 sample migration files to parse")
+        |> have_length(6)
+        |> or_fail_with("Expected all 6 sample migration files to parse")
       }),
     ]),
     group("refusing a broken migration file", [

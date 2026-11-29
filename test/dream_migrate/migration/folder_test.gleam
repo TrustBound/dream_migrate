@@ -118,8 +118,8 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_ok()
         |> extract_migrations()
-        |> have_length(5)
-        |> or_fail_with("Expected the 5 sample migrations")
+        |> have_length(6)
+        |> or_fail_with("Expected the 6 sample migrations")
       }),
       it("reads a migration that cannot be reverted when that is allowed", fn() {
         // Arrange

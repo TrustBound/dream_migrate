@@ -3,7 +3,9 @@
 
 import dream_migrate/database.{HistoryRow, NewRun, RunEnd}
 import dream_migrate/postgres/history.{finish_run, read_history, start_run}
-import dream_migrate/report.{Applied, Failed, Repair, Running}
+import dream_migrate/report.{
+  Applied, Down, Failed, LockDown, Repair, RolledBack, Running, UnlockDown,
+}
 import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -126,6 +128,70 @@ pub fn tests() -> TestSuite {
           ),
         ])
         |> or_fail_with("Expected the repair row, closed")
+      }),
+      it("keeps a down row that rolled back", fn() {
+        use config <- with_test_database()
+        use connection <- with_upgraded_connection(config)
+        // Arrange
+        let _id =
+          start_run(
+            connection,
+            NewRun(..new_up_run(), action: Down, outcome: RolledBack),
+          )
+
+        // Act
+        let history = read_history(connection)
+
+        // Assert
+        history
+        |> should
+        |> be_ok()
+        |> extract_history_without_times()
+        |> be_equal([
+          HistoryRow(..stored_row(), action: Down, outcome: RolledBack),
+        ])
+        |> or_fail_with("Expected a rolled back down row")
+      }),
+      it("keeps a lock row and an unlock row", fn() {
+        use config <- with_test_database()
+        use connection <- with_upgraded_connection(config)
+        // Arrange
+        let lock_run =
+          NewRun(
+            ..new_up_run(),
+            action: LockDown,
+            migration: None,
+            sha256: None,
+            outcome: Applied,
+          )
+        let _lock = start_run(connection, lock_run)
+        let _unlock =
+          start_run(connection, NewRun(..lock_run, action: UnlockDown))
+
+        // Act
+        let history = read_history(connection)
+
+        // Assert
+        history
+        |> should
+        |> be_ok()
+        |> extract_history_without_times()
+        |> be_equal([
+          HistoryRow(
+            ..stored_row(),
+            action: LockDown,
+            migration: None,
+            sha256: None,
+          ),
+          HistoryRow(
+            ..stored_row(),
+            id: 2,
+            action: UnlockDown,
+            migration: None,
+            sha256: None,
+          ),
+        ])
+        |> or_fail_with("Expected the lock row and the unlock row")
       }),
       it("refuses to close a run that does not exist", fn() {
         use config <- with_test_database()
