@@ -21,6 +21,7 @@ import dream_migrate/postgres/writes_test
 import dream_migrate/revert_test
 import dream_migrate/settings_test
 import dream_migrate/snippets_test
+import dream_migrate/status/json_test
 import dream_migrate/status_test
 import dream_test/coverage.{
   type CoverageConfig, json_path, minimum_percent, show_missing,
@@ -53,6 +54,7 @@ pub fn main() -> Nil {
     validate_test.tests(),
     create_test.tests(),
     status_test.tests(),
+    json_test.tests(),
     snippets_test.tests(),
   ])
   |> progress_reporter(progress.new())
