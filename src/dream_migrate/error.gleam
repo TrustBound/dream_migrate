@@ -25,6 +25,7 @@
 //// ```
 
 import dream_errors.{type Error, cause}
+import dream_migrate/report.{type SharedTimestamp}
 import gleam/option.{type Option, None, Some, then}
 
 /// Everything that is known about a failure of Dream Migrate.
@@ -187,6 +188,9 @@ pub type DatabaseReason {
   MigrationNotRecorded(failure: DatabaseFailure)
   /// The database failed at a step of the run that belongs to no file.
   DatabaseStepFailed(step: DatabaseStep, failure: DatabaseFailure)
+  /// `_migrations` has rows that share a timestamp, so its tables were not
+  /// upgraded, and nothing was changed.
+  AppliedRowsShareTimestamp(rows: List(SharedTimestamp))
 }
 
 /// The path of the migration file, or of the migration folder, that the
@@ -292,16 +296,17 @@ pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
 
 fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
   case error.reason {
-    DatabaseFault(reason) -> Some(database_reason_failure(reason))
+    DatabaseFault(reason) -> database_reason_failure(reason)
     FileFault(..) | FolderFault(..) | PlanFault(..) -> None
   }
 }
 
-fn database_reason_failure(reason: DatabaseReason) -> DatabaseFailure {
+fn database_reason_failure(reason: DatabaseReason) -> Option(DatabaseFailure) {
   case reason {
     MigrationFailed(failure:, ..)
     | MigrationNotRecorded(failure:)
-    | DatabaseStepFailed(failure:, ..) -> failure
+    | DatabaseStepFailed(failure:, ..) -> Some(failure)
+    AppliedRowsShareTimestamp(..) -> None
   }
 }
 

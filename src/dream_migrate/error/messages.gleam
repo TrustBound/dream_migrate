@@ -7,18 +7,24 @@ import dream_migrate/database.{
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseReason, type DatabaseStep, type FileReason,
   type FolderReason, type MigrateError, type PlanReason, type Reason,
-  AppliedFileMissing, BadMigrationName, BadRepeatableName, BlockedByFailedRun,
-  ChangedAfterApplied, Connecting, DatabaseFault, DatabaseStepFailed,
-  DownSectionInRepeatable, EmptyDownSection, EmptyUpSection, FileFault,
-  FileNotRead, FileNotText, FolderFault, FolderNotRead, MarkerOutOfPlace,
-  MigrateError, MigrationFailed, MigrationNotRecorded, MissingDownSection,
-  MissingEndMarker, MissingUpMarker, OutOfOrder, PlanFault, ReadingApplied,
-  ReadingHistory, RepeatableWithoutTransaction, SameRepeatableNumber,
-  SameTimestamp, TakingLock, TextAfterEndMarker, UnexpectedFolder, UnknownMarker,
-  UpgradingTables, WritingHistory,
+  AppliedFileMissing, AppliedRowsShareTimestamp, BadMigrationName,
+  BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied, Connecting,
+  DatabaseFault, DatabaseStepFailed, DownSectionInRepeatable, EmptyDownSection,
+  EmptyUpSection, FileFault, FileNotRead, FileNotText, FolderFault,
+  FolderNotRead, MarkerOutOfPlace, MigrateError, MigrationFailed,
+  MigrationNotRecorded, MissingDownSection, MissingEndMarker, MissingUpMarker,
+  OutOfOrder, PlanFault, ReadingApplied, ReadingHistory,
+  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp, TakingLock,
+  TextAfterEndMarker, UnexpectedFolder, UnknownMarker, UpgradingTables,
+  WritingHistory,
 }
+import dream_migrate/report.{type SharedTimestamp}
 import gleam/int.{to_string}
+import gleam/list.{map}
 import gleam/option.{type Option, None, Some}
+import gleam/string.{join}
+import gleam/time/calendar.{utc_offset}
+import gleam/time/timestamp.{to_rfc3339}
 
 /// The dream_errors value of an error: `Failed` for a file or folder that
 /// cannot be read, `Invalid` for every other error.
@@ -29,6 +35,7 @@ pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
       Unavailable(message, error)
     DatabaseFault(DatabaseStepFailed(step: TakingLock, ..)) ->
       Timeout(message, error)
+    DatabaseFault(AppliedRowsShareTimestamp(..)) -> Conflict(message, error)
     DatabaseFault(..) -> Failed(message, error)
     PlanFault(OutOfOrder(..)) -> Invalid(message, error)
     PlanFault(..) -> Conflict(message, error)
@@ -36,6 +43,16 @@ pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
       Failed(message, error)
     FileFault(..) | FolderFault(..) -> Invalid(message, error)
   }
+}
+
+/// The error of applied rows that share a timestamp.
+pub fn shared_timestamps_error(
+  rows: List(SharedTimestamp),
+) -> Error(MigrateError) {
+  migrate_error_to_error(MigrateError(
+    path: None,
+    reason: DatabaseFault(AppliedRowsShareTimestamp(rows:)),
+  ))
 }
 
 /// The error of a step of a run where the database failed.
@@ -156,7 +173,15 @@ fn database_message(reason: DatabaseReason) -> String {
       <> ". Check the database before you repair this migration"
     DatabaseStepFailed(step:, failure:) ->
       step_message(step) <> ": " <> failure.described
+    AppliedRowsShareTimestamp(rows:) ->
+      "these applied migrations share a timestamp, so nothing was changed: "
+      <> join(map(rows, shared_timestamp_text), "; ")
+      <> ". Give each applied migration its own timestamp in _migrations"
   }
+}
+
+fn shared_timestamp_text(row: SharedTimestamp) -> String {
+  to_rfc3339(row.created_at, utc_offset) <> " " <> join(row.names, " and ")
 }
 
 fn at_line(line: Int, message: String) -> String {

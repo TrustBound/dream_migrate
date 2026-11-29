@@ -7,7 +7,9 @@
 
 import dream_errors.{type Error}
 import dream_migrate/error.{type DatabaseFailure, type MigrateError}
-import dream_migrate/report.{type Action, type Outcome, type Report}
+import dream_migrate/report.{
+  type Action, type Outcome, type Report, type SharedTimestamp,
+}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
@@ -24,7 +26,7 @@ pub type Database(connection) {
       fn(connection) -> Result(Report, Error(MigrateError)),
     ) -> Result(Result(Report, Error(MigrateError)), LockedConnectionFailure),
     /// Creates or upgrades the tables of Dream Migrate. Safe to run twice.
-    upgrade_tables: fn(connection) -> Result(Nil, DatabaseFailure),
+    upgrade_tables: fn(connection) -> Result(Nil, UpgradeFailure),
     /// The rows of `_migrations`, oldest first.
     read_applied: fn(connection) ->
       Result(List(AppliedMigration), DatabaseFailure),
@@ -41,6 +43,14 @@ pub type Database(connection) {
     /// transaction.
     run_without_transaction: fn(connection, Step) -> Result(Nil, StepFailure),
   )
+}
+
+/// Why the tables were not upgraded. Either way nothing was changed.
+pub type UpgradeFailure {
+  /// `_migrations` has rows that share a timestamp.
+  SharedTimestamps(List(SharedTimestamp))
+  /// The database refused the upgrade.
+  UpgradeFailed(DatabaseFailure)
 }
 
 /// Why `with_locked_connection` did not run its function.
