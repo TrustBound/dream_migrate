@@ -35,15 +35,17 @@ import dream_migrate/migration/plan.{
   repeatable_history_name, unrepaired_failures,
 }
 import dream_migrate/migration/validate.{read_checked_facts}
-import dream_migrate/report.{LockDown}
+import dream_migrate/report.{LockDown, Up}
 import dream_migrate/settings.{type Settings}
-import gleam/list.{any, append, filter, find, first, map, sort}
+import gleam/list.{
+  any, append, filter, filter_map, find, first, last, map, sort, unique,
+}
 import gleam/option.{
   type Option, None, Some, from_result, is_some, map as map_option, then,
 }
 import gleam/order.{type Order}
 import gleam/result.{try}
-import gleam/string.{lowercase}
+import gleam/string.{lowercase, starts_with}
 import gleam/time/timestamp.{type Timestamp, compare}
 
 /// What a status finds.
@@ -51,7 +53,8 @@ pub type Status {
   Status(
     /// Every migration, then every repeatable file, in the order that
     /// they run. An applied migration whose file is gone is in its place
-    /// by timestamp.
+    /// by timestamp. Removed repeatable files come last, in the order
+    /// that they were first applied.
     migrations: List(Entry),
     /// The failed migration that blocks every run, if there is one.
     blocked_by: Option(String),
@@ -97,6 +100,9 @@ pub type State {
   Failed
   /// Applied, but its file is not in the migration folder.
   Missing
+  /// A repeatable file that was applied and then deleted. What it wrote
+  /// stays in the database.
+  Removed
 }
 
 /// The down lock, from the latest lock or unlock row.
@@ -152,7 +158,10 @@ pub fn status_of(
   Status(
     migrations: append(
       migration_entries(folder, applied, failures),
-      map(folder.repeatables, repeatable_entry(_, history)),
+      append(
+        map(folder.repeatables, repeatable_entry(_, history)),
+        removed_entries(folder.repeatables, history),
+      ),
     ),
     blocked_by: first(failures) |> from_result |> then(row_migration),
     down: down_lock_of(history),
@@ -271,6 +280,60 @@ fn repeatable_entry(
     applied_at: then(last_run, finished_time),
     can_revert: False,
   )
+}
+
+/// The repeatable files that were applied and are not in the folder now.
+fn removed_entries(
+  repeatables: List(Repeatable),
+  history: List(HistoryRow),
+) -> List(Entry) {
+  history
+  |> filter_map(applied_repeatable_name)
+  |> unique
+  |> filter(has_no_repeatable_file(_, repeatables))
+  |> map(removed_entry(_, history))
+}
+
+/// The name of a repeatable file that an applied up row ran.
+fn applied_repeatable_name(row: HistoryRow) -> Result(String, Nil) {
+  case row {
+    HistoryRow(action: Up, outcome: report.Applied, migration: Some(name), ..) ->
+      repeatable_name(name)
+    _ -> Error(Nil)
+  }
+}
+
+fn repeatable_name(name: String) -> Result(String, Nil) {
+  case starts_with(name, "repeatable/") {
+    True -> Ok(name)
+    False -> Error(Nil)
+  }
+}
+
+fn has_no_repeatable_file(name: String, repeatables: List(Repeatable)) -> Bool {
+  !any(repeatables, is_named(_, name))
+}
+
+fn is_named(repeatable: Repeatable, name: String) -> Bool {
+  repeatable_history_name(repeatable) == name
+}
+
+fn removed_entry(name: String, history: List(HistoryRow)) -> Entry {
+  Entry(
+    name:,
+    kind: Repeatable,
+    state: Removed,
+    applied_at: history
+      |> filter(is_applied_run_named(_, name))
+      |> last
+      |> from_result
+      |> then(finished_time),
+    can_revert: False,
+  )
+}
+
+fn is_applied_run_named(row: HistoryRow, name: String) -> Bool {
+  applied_repeatable_name(row) == Ok(name)
 }
 
 fn finished_time(row: HistoryRow) -> Option(Timestamp) {

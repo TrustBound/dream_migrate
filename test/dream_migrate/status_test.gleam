@@ -5,7 +5,7 @@ import dream_migrate/migration/folder.{Folder}
 import dream_migrate/report
 import dream_migrate/status.{
   Applied, Changed, Entry, Failed, Locked, Migration, Missing, NeverLocked,
-  Pending, Repeatable, Status, Unlocked, status_of,
+  Pending, Removed, Repeatable, Status, Unlocked, status_of,
 }
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -17,6 +17,7 @@ import fixtures/plan_inputs.{
 }
 import fixtures/test_database.{with_test_database}
 import gleam/option.{None, Some}
+import matchers/extract_entry_states.{extract_entry_states}
 import snippets/migrate_app.{migrate}
 import snippets/status_app.{status}
 
@@ -294,6 +295,98 @@ pub fn tests() -> TestSuite {
         ])
         |> or_fail_with("Expected widget_kinds pending to run again")
       }),
+      it("lists a deleted repeatable file as removed, with when it ran", fn() {
+        // Arrange
+        let folder = Folder(migrations: [], repeatables: [])
+        let history = [
+          HistoryRow(
+            ..history_row(),
+            migration: Some("repeatable/1_widget_kinds"),
+            sha256: Some(widget_kinds().sha256),
+            finished_at: Some(day_one()),
+          ),
+          HistoryRow(
+            ..history_row(),
+            id: 2,
+            migration: Some("repeatable/1_widget_kinds"),
+            sha256: Some("newer"),
+            finished_at: Some(day_two()),
+          ),
+        ]
+
+        // Act
+        let found = status_of(folder, [], history)
+
+        // Assert
+        found.migrations
+        |> should
+        |> be_equal([
+          Entry(
+            name: "repeatable/1_widget_kinds",
+            kind: Repeatable,
+            state: Removed,
+            applied_at: Some(day_two()),
+            can_revert: False,
+          ),
+        ])
+        |> or_fail_with("Expected widget_kinds removed, last applied day two")
+      }),
+      it("lists removed repeatable files after the ones in the folder", fn() {
+        // Arrange
+        let folder = Folder(migrations: [], repeatables: [widget_kinds()])
+        let history = [
+          HistoryRow(
+            ..history_row(),
+            migration: Some("repeatable/0_old_settings"),
+            sha256: Some("old"),
+            finished_at: Some(day_one()),
+          ),
+        ]
+
+        // Act
+        let found = status_of(folder, [], history)
+
+        // Assert
+        found.migrations
+        |> should
+        |> be_equal([
+          Entry(
+            name: "repeatable/1_widget_kinds",
+            kind: Repeatable,
+            state: Pending(out_of_order: False),
+            applied_at: None,
+            can_revert: False,
+          ),
+          Entry(
+            name: "repeatable/0_old_settings",
+            kind: Repeatable,
+            state: Removed,
+            applied_at: Some(day_one()),
+            can_revert: False,
+          ),
+        ])
+        |> or_fail_with("Expected the removed file after widget_kinds")
+      }),
+      it("does not list a repeatable file that never applied as removed", fn() {
+        // Arrange
+        let folder = Folder(migrations: [], repeatables: [])
+        let history = [
+          HistoryRow(
+            ..history_row(),
+            migration: Some("repeatable/1_widget_kinds"),
+            outcome: report.RolledBack,
+          ),
+        ]
+
+        // Act
+        let found = status_of(folder, [], history)
+
+        // Assert
+        found.migrations
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected nothing listed")
+      }),
     ]),
     group("the down lock", [
       it("shows down never locked", fn() {
@@ -441,6 +534,45 @@ pub fn tests() -> TestSuite {
           down: NeverLocked,
         ))
         |> or_fail_with("Expected both migrations applied on day three")
+      }),
+      it("lists a repeatable file that was deleted as removed", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _applied = migrate(config, "test/fixtures/runs/repeatable_v1")
+
+        // Act
+        let found = status(config, "test/fixtures/runs/repeatable_removed")
+
+        // Assert
+        found
+        |> should
+        |> be_ok()
+        |> extract_entry_states()
+        |> be_equal([
+          #("20260101090000-create_widget_kinds", Applied),
+          #("repeatable/1_widget_kinds", Removed),
+        ])
+        |> or_fail_with("Expected widget_kinds listed as removed")
+      }),
+      it("lists a repeatable file that comes back under its own state", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _applied = migrate(config, "test/fixtures/runs/repeatable_v1")
+        let _removed = migrate(config, "test/fixtures/runs/repeatable_removed")
+
+        // Act
+        let found = status(config, "test/fixtures/runs/repeatable_v1")
+
+        // Assert
+        found
+        |> should
+        |> be_ok()
+        |> extract_entry_states()
+        |> be_equal([
+          #("20260101090000-create_widget_kinds", Applied),
+          #("repeatable/1_widget_kinds", Applied),
+        ])
+        |> or_fail_with("Expected widget_kinds applied again")
       }),
       it("changes nothing on a new database", fn() {
         use config <- with_test_database()
