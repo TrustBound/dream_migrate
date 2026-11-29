@@ -27,14 +27,14 @@ import dream_migrate/database.{
   type AppliedMigration, type Database, type HistoryRow, HistoryRow,
 }
 import dream_migrate/error.{type MigrateError}
-import dream_migrate/migration/folder.{
+import dream_migrate/internal/migration/folder.{
   type Folder, type Migration, type Repeatable, read_folder,
 }
-import dream_migrate/migration/plan.{
+import dream_migrate/internal/migration/plan.{
   applied_name, is_out_of_order, last_applied_run, last_lock_change,
   repeatable_history_name, unrepaired_failures,
 }
-import dream_migrate/migration/validate.{read_checked_facts}
+import dream_migrate/internal/migration/validate.{read_checked_facts}
 import dream_migrate/report.{LockDown, Up}
 import dream_migrate/settings.{type Settings}
 import gleam/list.{
@@ -148,8 +148,7 @@ pub fn get_status(
 
 /// The status of the folder against the applied migrations and the
 /// history.
-@internal
-pub fn status_of(
+fn status_of(
   folder: Folder,
   applied: List(AppliedMigration),
   history: List(HistoryRow),

@@ -18,8 +18,8 @@
 //// }
 //// ```
 
-import dream_migrate/cli/invocation.{run_arguments}
 import dream_migrate/database.{type Database}
+import dream_migrate/internal/cli/invocation.{run_arguments}
 import dream_migrate/settings.{type Settings}
 import gleam/io.{println, println_error}
 import gleam/list.{each}

@@ -7,7 +7,7 @@ import dream_migrate/database.{
   HistoryRow, NewRun,
 }
 import dream_migrate/error.{type DatabaseFailure, DatabaseFailure, InTransaction}
-import dream_migrate/migration/folder.{
+import dream_migrate/internal/migration/folder.{
   type Migration, type Repeatable, Migration, Repeatable,
 }
 import dream_migrate/report.{Applied, Running, Up}
