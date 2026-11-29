@@ -4,6 +4,7 @@
 import dream_migrate/check_test
 import dream_migrate/cli/arguments_test
 import dream_migrate/cli/messages_test
+import dream_migrate/cli/results_test
 import dream_migrate/cli/status_text_test
 import dream_migrate/down_lock_test
 import dream_migrate/error_test
@@ -61,6 +62,7 @@ pub fn main() -> Nil {
     arguments_test.tests(),
     messages_test.tests(),
     status_text_test.tests(),
+    results_test.tests(),
     snippets_test.tests(),
   ])
   |> progress_reporter(progress.new())
