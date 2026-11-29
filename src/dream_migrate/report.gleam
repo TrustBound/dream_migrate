@@ -8,6 +8,27 @@ pub type SharedTimestamp {
   SharedTimestamp(created_at: Timestamp, names: List(String))
 }
 
+/// What a check of the migrations found. Nothing is wrong when every list
+/// is empty.
+pub type Validation {
+  Validation(
+    /// Applied migrations whose file changed after they were applied.
+    changed: List(ChangedFile),
+    /// Applied migrations whose file is not in the folder.
+    missing: List(String),
+    /// Pending migrations that are older than the newest applied one.
+    out_of_order: List(String),
+    /// Applied migrations that share a timestamp.
+    shared_timestamps: List(SharedTimestamp),
+  )
+}
+
+/// An applied migration whose file changed after it was applied. Both
+/// hashes are in lowercase.
+pub type ChangedFile {
+  ChangedFile(migration: String, applied_sha256: String, file_sha256: String)
+}
+
 /// What a run did, in order.
 pub type Report {
   Report(ran: List(Ran))

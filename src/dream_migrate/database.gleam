@@ -25,6 +25,12 @@ pub type Database(connection) {
       Settings,
       fn(connection) -> Result(Report, Error(MigrateError)),
     ) -> Result(Result(Report, Error(MigrateError)), LockedConnectionFailure),
+    /// Holds one connection, sets the session timeouts, takes the
+    /// migration lock, reads the applied migrations and the history, and
+    /// unlocks. It changes nothing, and never upgrades the tables. The
+    /// outer error says that no connection or no lock was had.
+    read_checked: fn(Settings) ->
+      Result(Result(CheckedFacts, CheckedFailure), LockedConnectionFailure),
     /// Creates or upgrades the tables of Dream Migrate. Safe to run twice.
     upgrade_tables: fn(connection) -> Result(Nil, UpgradeFailure),
     /// The rows of `_migrations`, oldest first.
@@ -43,6 +49,25 @@ pub type Database(connection) {
     /// close of its history row as applied, in one transaction.
     run_without_transaction: fn(connection, Step) -> Result(Nil, StepFailure),
   )
+}
+
+/// The applied migrations and the history, read under the migration lock
+/// for a check or a status.
+pub type CheckedFacts {
+  CheckedFacts(
+    /// The rows of `_migrations`, oldest first.
+    applied: List(AppliedMigration),
+    /// The rows of `_migration_history`, in id order.
+    history: List(HistoryRow),
+  )
+}
+
+/// Which read of `read_checked` failed.
+pub type CheckedFailure {
+  /// The applied migrations could not be read.
+  AppliedReadFailed(DatabaseFailure)
+  /// The history could not be read.
+  HistoryReadFailed(DatabaseFailure)
 }
 
 /// Why the tables were not upgraded. Either way nothing was changed.

@@ -4,9 +4,7 @@ import dream_errors.{type Error, Timeout}
 import dream_migrate/database.{
   type LockedConnectionFailure, ConnectFailed, LockTimedOut,
 }
-import dream_migrate/error.{type MigrateError}
 import dream_migrate/postgres/failure.{postgres_error_to_database_failure}
-import dream_migrate/report.{type Report}
 import dream_migrate/settings.{type Settings}
 import dream_postgres/config.{type Config}
 import dream_postgres/error.{type PostgresError} as _
@@ -25,12 +23,12 @@ pub const lock_key = 2_026_112_800_001
 
 /// Opens one connection, sets the lock timeout and the statement timeout
 /// of the settings, takes the migration lock, runs `next`, unlocks, and
-/// closes the connection.
+/// closes the connection. It gives what `next` gave.
 pub fn with_locked_connection(
   config: Config,
   settings: Settings,
-  next: fn(Connection) -> Result(Report, Error(MigrateError)),
-) -> Result(Result(Report, Error(MigrateError)), LockedConnectionFailure) {
+  next: fn(Connection) -> a,
+) -> Result(a, LockedConnectionFailure) {
   use pool <- try(
     start_pool(config)
     |> map_error(connect_failed),
@@ -46,8 +44,8 @@ pub fn with_locked_connection(
 fn run_locked(
   connection: Connection,
   settings: Settings,
-  next: fn(Connection) -> Result(Report, Error(MigrateError)),
-) -> Result(Result(Report, Error(MigrateError)), LockedConnectionFailure) {
+  next: fn(Connection) -> a,
+) -> Result(a, LockedConnectionFailure) {
   use Nil <- try(
     run_sql(session_timeouts_sql(settings), connection)
     |> map_error(connect_failed),

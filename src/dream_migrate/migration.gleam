@@ -1,4 +1,4 @@
-//// Runs migrations: apply them, and repair a failed one.
+//// Runs migrations: apply them, repair a failed one, and check them.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -27,7 +27,8 @@ import dream_migrate/error.{type MigrateError}
 import dream_migrate/error/messages.{locked_connection_error}
 import dream_migrate/migration/repair.{repair_on}
 import dream_migrate/migration/run.{Session, apply_on}
-import dream_migrate/report.{type Report}
+import dream_migrate/migration/validate.{check_migrations}
+import dream_migrate/report.{type Report, type Validation}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}
 import gleam/result.{replace}
@@ -110,9 +111,43 @@ pub fn repair_migration(
   |> replace(Nil)
 }
 
+/// Checks the folder of `settings` against the database, and finds every
+/// problem at once: changed files, applied migrations with no file,
+/// pending migrations out of order, and applied migrations that share a
+/// timestamp. It holds the migration lock, reads only, and never upgrades
+/// the tables, so it is safe on a database that cigogne or a script used.
+/// It gives an error only when it cannot run.
+///
+/// ### Check the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/check_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/migration.{validate_migrations}
+/// import dream_migrate/postgres.{postgres}
+/// import dream_migrate/report.{type Validation}
+/// import dream_migrate/settings.{folder, settings}
+/// import dream_postgres/config.{type Config}
+///
+/// /// Checks the migrations of the folder `migrations` against the database
+/// /// of `config`, and changes nothing.
+/// pub fn check(
+///   config: Config,
+///   migrations: String,
+/// ) -> Result(Validation, Error(MigrateError)) {
+///   validate_migrations(postgres(config), settings() |> folder(migrations))
+/// }
+/// ```
+pub fn validate_migrations(
+  database: Database(connection),
+  settings: Settings,
+) -> Result(Validation, Error(MigrateError)) {
+  check_migrations(database, settings)
+}
+
 fn locked_result(
-  locked: Result(Result(Report, Error(MigrateError)), LockedConnectionFailure),
-) -> Result(Report, Error(MigrateError)) {
+  locked: Result(Result(value, Error(MigrateError)), LockedConnectionFailure),
+) -> Result(value, Error(MigrateError)) {
   case locked {
     Ok(run_result) -> run_result
     Error(failure) -> Error(locked_connection_error(failure))

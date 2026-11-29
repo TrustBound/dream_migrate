@@ -24,7 +24,12 @@
 //// }
 //// ```
 
-import dream_migrate/database.{type Database, Database}
+import gleam/result.{map_error, try}
+
+import dream_migrate/database.{
+  type CheckedFacts, type CheckedFailure, type Database, AppliedReadFailed,
+  CheckedFacts, Database, HistoryReadFailed,
+}
 import dream_migrate/postgres/applied.{read_applied}
 import dream_migrate/postgres/history.{finish_run, read_history, start_run}
 import dream_migrate/postgres/lock.{with_locked_connection}
@@ -63,6 +68,9 @@ pub fn postgres(config: Config) -> Database(Connection) {
     with_locked_connection: fn(settings, next) {
       with_locked_connection(config, settings, next)
     },
+    read_checked: fn(settings) {
+      with_locked_connection(config, settings, read_checked_facts)
+    },
     upgrade_tables:,
     read_applied:,
     read_history:,
@@ -71,4 +79,12 @@ pub fn postgres(config: Config) -> Database(Connection) {
     run_in_transaction:,
     run_without_transaction:,
   )
+}
+
+fn read_checked_facts(
+  connection: Connection,
+) -> Result(CheckedFacts, CheckedFailure) {
+  use applied <- try(read_applied(connection) |> map_error(AppliedReadFailed))
+  use history <- try(read_history(connection) |> map_error(HistoryReadFailed))
+  Ok(CheckedFacts(applied:, history:))
 }

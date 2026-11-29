@@ -154,7 +154,9 @@ pub fn newest_applied_name(applied: List(AppliedMigration)) -> Option(String) {
   |> map_option(applied_name)
 }
 
-fn applied_name(row: AppliedMigration) -> String {
+/// The name of an applied migration in the history, for example
+/// `20260101090000-create_widgets`.
+pub fn applied_name(row: AppliedMigration) -> String {
   timestamp_digits(row.created_at) <> "-" <> row.name
 }
 
