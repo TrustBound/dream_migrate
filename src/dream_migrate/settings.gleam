@@ -48,12 +48,16 @@ pub type Settings {
     lock_down: Bool,
     /// Whether a migration file may have no down section.
     allow_missing_down: Bool,
+    /// The command that runs the migrations of the app, as the hints of
+    /// the command line show it, for example
+    /// `gleam run -m proxy/migrate --`.
+    command: Option(String),
   )
 }
 
 /// The default settings: the folder `priv/migrations`, a lock timeout of
 /// 60 seconds, no statement timeout, no query timeout of the client, and
-/// every on/off setting off.
+/// every on/off setting off. No command is set for the hints.
 ///
 /// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -84,6 +88,7 @@ pub fn settings() -> Settings {
     allow_locked_down: False,
     lock_down: False,
     allow_missing_down: False,
+    command: None,
   )
 }
 
@@ -351,4 +356,25 @@ pub fn lock_down(current: Settings) -> Settings {
 /// ```
 pub fn allow_missing_down(current: Settings) -> Settings {
   Settings(..current, allow_missing_down: True)
+}
+
+/// Sets the command that runs the migrations of the app, for example
+/// `gleam run -m proxy/migrate --`. The hints of the command line show it,
+/// so that each hint is a command to copy.
+///
+/// ### Settings for the command line <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/command_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_migrate/settings.{type Settings, command, settings}
+///
+/// /// The settings of an app whose migrations run with
+/// /// `gleam run -m proxy/migrate --`, so that the hints of the command line
+/// /// show that command.
+/// pub fn command_settings() -> Settings {
+///   settings()
+///   |> command("gleam run -m proxy/migrate --")
+/// }
+/// ```
+pub fn command(current: Settings, prefix: String) -> Settings {
+  Settings(..current, command: Some(prefix))
 }
