@@ -2,13 +2,17 @@
 
 import dream_migrate/error.{type DatabaseFailure}
 import dream_migrate/postgres/failure.{postgres_error_to_database_failure}
-import dream_postgres/codec.{text}
+import dream_migrate/postgres/history.{action_codec, outcome_codec}
+import dream_migrate/postgres/tables.{upgrade_tables}
+import dream_migrate/report.{type Action, type Outcome}
+import dream_postgres/codec.{nullable, text}
 import dream_postgres/config.{type Config}
 import dream_postgres/pool.{
   type Connection, start_pool, stop_pool, with_connection,
 }
-import dream_postgres/query.{all, query, run_sql}
+import dream_postgres/query.{affected, all, parameter, query, run_sql}
 import dream_postgres/row.{single}
+import gleam/option.{type Option}
 import gleam/result.{map_error}
 
 /// Runs `next` on one connection to the database of `config`.
@@ -82,3 +86,41 @@ VALUES ('up', '20260101090000-create_widgets', 'running');"
 pub const close_row =
   "UPDATE _migration_history SET outcome = 'applied',
   finished_at = now() WHERE id = 1;"
+
+/// Runs `next` on one connection to the database of `config`, after the
+/// tables of Dream Migrate are made.
+pub fn with_upgraded_connection(
+  config: Config,
+  next: fn(Connection) -> a,
+) -> a {
+  use connection <- with_connection_to(config)
+  let assert Ok(Nil) = upgrade_tables(connection)
+  next(connection)
+}
+
+/// Writes a closed history row with the action and the outcome, as the
+/// adapter stores them.
+pub fn insert_history_row(
+  connection: Connection,
+  action: Action,
+  migration: Option(String),
+  outcome: Outcome,
+) -> Nil {
+  let assert Ok(_inserted) =
+    query(
+      "INSERT INTO _migration_history (action, migration, outcome, finished_at) VALUES ($1, $2, $3, now())",
+    )
+    |> parameter(action_codec(), action)
+    |> parameter(nullable(text), migration)
+    |> parameter(outcome_codec(), outcome)
+    |> affected(connection)
+  Nil
+}
+
+/// A history row with every column set, after a first row that it
+/// repairs.
+pub const full_history_rows =
+  "INSERT INTO _migration_history (action, migration, outcome, finished_at)
+VALUES ('up', '20260101090000-create_widgets', 'failed', now());
+INSERT INTO _migration_history (action, migration, sha256, outcome, finished_at, sql_state, error, reason, repairs, out_of_order, newest_applied, accepted_changed_file, settled_by_next_run)
+VALUES ('up', '20260101090000-create_widgets', '1111111111111111111111111111111111111111111111111111111111111111', 'applied', now(), '22012', 'division by zero', 'fixed by hand', 1, true, '20260102090000-add_widget_color', true, true);"
