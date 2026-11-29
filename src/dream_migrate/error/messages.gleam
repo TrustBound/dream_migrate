@@ -7,13 +7,13 @@ import dream_migrate/database.{
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseReason, type DatabaseStep, type FileReason,
   type FolderReason, type MigrateError, type PlanReason, type Reason,
-  AppliedFileMissing, AppliedRowsShareTimestamp, BadMigrationName,
-  BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied, Connecting,
-  DatabaseFault, DatabaseStepFailed, DownSectionInRepeatable, EmptyDownSection,
-  EmptyUpSection, FileFault, FileNotRead, FileNotText, FolderFault,
-  FolderNotRead, MarkerOutOfPlace, MigrateError, MigrationFailed,
+  AlreadyRepaired, AppliedFileMissing, AppliedRowsShareTimestamp,
+  BadMigrationName, BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied,
+  Connecting, DatabaseFault, DatabaseStepFailed, DownSectionInRepeatable,
+  EmptyDownSection, EmptyUpSection, FileFault, FileNotRead, FileNotText,
+  FolderFault, FolderNotRead, MarkerOutOfPlace, MigrateError, MigrationFailed,
   MigrationNotRecorded, MissingDownSection, MissingEndMarker, MissingUpMarker,
-  OutOfOrder, PlanFault, ReadingApplied, ReadingHistory,
+  NotFailed, OutOfOrder, PlanFault, ReadingApplied, ReadingHistory,
   RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp, TakingLock,
   TextAfterEndMarker, UnexpectedFolder, UnknownMarker, UpgradingTables,
   WritingHistory,
@@ -37,7 +37,8 @@ pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
       Timeout(message, error)
     DatabaseFault(AppliedRowsShareTimestamp(..)) -> Conflict(message, error)
     DatabaseFault(..) -> Failed(message, error)
-    PlanFault(OutOfOrder(..)) -> Invalid(message, error)
+    PlanFault(OutOfOrder(..)) | PlanFault(NotFailed(..)) ->
+      Invalid(message, error)
     PlanFault(..) -> Conflict(message, error)
     FolderFault(FolderNotRead(..)) | FolderFault(FileNotRead(..)) ->
       Failed(message, error)
@@ -160,6 +161,14 @@ fn plan_message(reason: PlanReason) -> String {
       ": is older than the newest applied migration, "
       <> newest_applied
       <> ". Give it a new timestamp, or allow out of order"
+    NotFailed(migration:) ->
+      migration <> " has no failed run to repair, so nothing was written"
+    AlreadyRepaired(migration:, repaired_by:, repaired_at:) ->
+      migration
+      <> " was already repaired by "
+      <> repaired_by
+      <> " at "
+      <> to_rfc3339(repaired_at, utc_offset)
   }
 }
 

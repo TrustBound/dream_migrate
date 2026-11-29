@@ -40,10 +40,7 @@ pub fn apply_on(
   settings: Settings,
 ) -> Result(Report, Error(MigrateError)) {
   let Session(database:, connection:) = session
-  use Nil <- try(
-    database.upgrade_tables(connection)
-    |> map_error(upgrade_error),
-  )
+  use Nil <- try(upgrade(session))
   use folder <- try(read_folder(settings))
   use applied <- try(
     database.read_applied(connection) |> map_error(step_error(ReadingApplied)),
@@ -59,6 +56,14 @@ pub fn apply_on(
   Ok(Report(ran:))
 }
 
+/// Makes or upgrades the tables of Dream Migrate.
+pub fn upgrade(
+  session: Session(connection),
+) -> Result(Nil, Error(MigrateError)) {
+  session.database.upgrade_tables(session.connection)
+  |> map_error(upgrade_error)
+}
+
 fn upgrade_error(failure: UpgradeFailure) -> Error(MigrateError) {
   case failure {
     SharedTimestamps(rows) -> shared_timestamps_error(rows)
@@ -66,7 +71,8 @@ fn upgrade_error(failure: UpgradeFailure) -> Error(MigrateError) {
   }
 }
 
-fn read_history(
+/// The history, or the error of a failed read.
+pub fn read_history(
   session: Session(connection),
 ) -> Result(List(HistoryRow), Error(MigrateError)) {
   session.database.read_history(session.connection)

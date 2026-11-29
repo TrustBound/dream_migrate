@@ -1,4 +1,4 @@
-//// Runs migrations: apply them, repair a failed one, and check them.
+//// Runs migrations: apply them, and repair a failed one.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -22,12 +22,15 @@
 //// ```
 
 import dream_errors.{type Error}
-import dream_migrate/database.{type Database}
+import dream_migrate/database.{type Database, type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/error/messages.{locked_connection_error}
+import dream_migrate/migration/repair.{repair_on}
 import dream_migrate/migration/run.{Session, apply_on}
 import dream_migrate/report.{type Report}
 import dream_migrate/settings.{type Settings}
+import gleam/option.{type Option}
+import gleam/result.{replace}
 
 /// Applies every pending migration of the folder of `settings`, in
 /// order, each in its own transaction unless its file says otherwise. The
@@ -61,7 +64,56 @@ pub fn apply_migrations(
   let run = fn(connection) {
     apply_on(Session(database:, connection:), settings)
   }
-  case database.with_locked_connection(settings, run) {
+  database.with_locked_connection(settings, run)
+  |> locked_result
+}
+
+/// Records that the failed run of `migration` is fixed by hand. It writes
+/// one closed repair row that points at the newest failed up or down row
+/// of the migration, with `reason`, and changes no other row. The next run
+/// tries the migration again. It refuses a migration whose newest run did
+/// not fail, and one that is repaired already.
+///
+/// ### Repair a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/repair_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/migration.{repair_migration}
+/// import dream_migrate/postgres.{postgres}
+/// import dream_migrate/settings.{settings}
+/// import dream_postgres/config.{type Config}
+/// import gleam/option.{Some}
+///
+/// /// Records that the failed index migration was fixed by hand, so the
+/// /// next run tries it again.
+/// pub fn repair_index(config: Config) -> Result(Nil, Error(MigrateError)) {
+///   repair_migration(
+///     postgres(config),
+///     settings(),
+///     migration: "20260102090000-index_widget_parts",
+///     reason: Some("dropped the half-built index by hand"),
+///   )
+/// }
+/// ```
+pub fn repair_migration(
+  database: Database(connection),
+  settings: Settings,
+  migration migration: String,
+  reason reason: Option(String),
+) -> Result(Nil, Error(MigrateError)) {
+  let run = fn(connection) {
+    repair_on(Session(database:, connection:), migration, reason)
+  }
+  database.with_locked_connection(settings, run)
+  |> locked_result
+  |> replace(Nil)
+}
+
+fn locked_result(
+  locked: Result(Result(Report, Error(MigrateError)), LockedConnectionFailure),
+) -> Result(Report, Error(MigrateError)) {
+  case locked {
     Ok(run_result) -> run_result
     Error(failure) -> Error(locked_connection_error(failure))
   }

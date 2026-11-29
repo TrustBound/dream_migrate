@@ -1,9 +1,13 @@
 //// Tests for applying migrations to a PostgreSQL database.
 
 import dream_migrate/error.{
-  AppliedRowsShareTimestamp, BlockedByFailedRun, DatabaseFault, PlanFault,
+  AppliedRowsShareTimestamp, BlockedByFailedRun, DatabaseFault, NotFailed,
+  PlanFault,
 }
+import dream_migrate/migration.{repair_migration}
+import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{Applied, Ran, Report, SharedTimestamp, Up}
+import dream_migrate/settings.{settings}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, be_some, contain_string, or_fail_with, should,
 }
@@ -16,6 +20,7 @@ import fixtures/database_rows.{
 import fixtures/plan_inputs.{day_one}
 import fixtures/test_database.{closed_port_config, with_test_database}
 import gleam/int.{to_string}
+import gleam/option.{None}
 import matchers/extract_cause.{extract_cause}
 import matchers/extract_database_failure.{extract_database_failure}
 import matchers/extract_kind_name.{extract_kind_name}
@@ -24,6 +29,7 @@ import matchers/extract_reason.{extract_reason}
 import matchers/extract_split_hint.{extract_split_hint}
 import matchers/extract_sql_state.{extract_sql_state}
 import snippets/migrate_app.{migrate}
+import snippets/repair_app.{repair_index}
 
 const outcomes_sql = "SELECT outcome FROM _migration_history ORDER BY id"
 
@@ -474,6 +480,106 @@ pub fn tests() -> TestSuite {
         |> be_some()
         |> be_equal("42703")
         |> or_fail_with("Expected an undefined column")
+      }),
+    ]),
+    group("repairing a failed migration", [
+      it("writes a repair row that points at the failed run", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _failed = migrate(config, "test/fixtures/runs/failing_index")
+        let _repaired = repair_index(config)
+
+        // Act
+        let row =
+          read_texts(
+            config,
+            "SELECT action || ' ' || outcome || ' ' || repairs::text || ' ' || reason FROM _migration_history WHERE id = 3",
+          )
+
+        // Assert
+        row
+        |> should
+        |> be_equal(["repair applied 2 dropped the half-built index by hand"])
+        |> or_fail_with("Expected the repair row of row 2")
+      }),
+      it("changes no other row of the history", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _failed = migrate(config, "test/fixtures/runs/failing_index")
+        let _repaired = repair_index(config)
+
+        // Act
+        let outcomes = read_texts(config, outcomes_sql)
+
+        // Assert
+        outcomes
+        |> should
+        |> be_equal(["applied", "failed", "applied"])
+        |> or_fail_with("Expected rows 1 and 2 as they were")
+      }),
+      it("lets the next run try the migration again", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _failed = migrate(config, "test/fixtures/runs/failing_index")
+        let _repaired = repair_index(config)
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/failing_index")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_database_failure()
+        |> be_some()
+        |> extract_sql_state()
+        |> be_some()
+        |> be_equal("42P01")
+        |> or_fail_with("Expected the migration to run again")
+      }),
+      it("refuses to repair a migration that did not fail", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _failed = migrate(config, "test/fixtures/runs/failing_index")
+
+        // Act
+        let repaired =
+          repair_migration(
+            postgres(config),
+            settings(),
+            migration: "20260101090000-create_widgets",
+            reason: None,
+          )
+
+        // Assert
+        repaired
+        |> should
+        |> be_error()
+        |> extract_cause()
+        |> extract_reason()
+        |> be_equal(
+          PlanFault(NotFailed(migration: "20260101090000-create_widgets")),
+        )
+        |> or_fail_with("Expected NotFailed")
+      }),
+      it("refuses to repair a migration twice, and says who repaired it", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _failed = migrate(config, "test/fixtures/runs/failing_index")
+        let _repaired = repair_index(config)
+
+        // Act
+        let repaired = repair_index(config)
+
+        // Assert
+        repaired
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> contain_string(
+          "20260102090000-index_widget_parts was already repaired by dream at ",
+        )
+        |> or_fail_with("Expected the name of the role that repaired it")
       }),
     ]),
     group("a run that cannot start", [
