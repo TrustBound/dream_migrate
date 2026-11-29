@@ -43,6 +43,11 @@ pub fn create_widgets() -> Migration {
   )
 }
 
+/// `create_widgets()` with no down section.
+pub fn create_widgets_without_down() -> Migration {
+  Migration(..create_widgets(), down: None)
+}
+
 /// The migration `20260102090000-add_widget_color`.
 pub fn add_widget_color() -> Migration {
   Migration(

@@ -1,0 +1,302 @@
+//// The status of the migrations: the state of each migration and
+//// repeatable file, in the order that they run, the failed migration that
+//// blocks runs, and the down lock. A status only reads.
+////
+//// ### Show the status of the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/status_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+////
+//// ```gleam
+//// import dream_errors.{type Error}
+//// import dream_migrate/error.{type MigrateError}
+//// import dream_migrate/postgres.{postgres}
+//// import dream_migrate/settings.{folder, settings}
+//// import dream_migrate/status.{type Status, get_status}
+//// import dream_postgres/config.{type Config}
+////
+//// /// The status of the migrations of the folder `migrations` on the
+//// /// database of `config`. It changes nothing.
+//// pub fn status(
+////   config: Config,
+////   migrations: String,
+//// ) -> Result(Status, Error(MigrateError)) {
+////   get_status(postgres(config), settings() |> folder(migrations))
+//// }
+//// ```
+
+import dream_errors.{type Error}
+import dream_migrate/database.{
+  type AppliedMigration, type Database, type HistoryRow, HistoryRow,
+}
+import dream_migrate/error.{type MigrateError}
+import dream_migrate/migration/folder.{
+  type Folder, type Migration, type Repeatable, read_folder,
+}
+import dream_migrate/migration/plan.{
+  applied_name, is_out_of_order, last_applied_run, last_lock_change,
+  repeatable_history_name, unrepaired_failures,
+}
+import dream_migrate/migration/validate.{read_checked_facts}
+import dream_migrate/report.{LockDown}
+import dream_migrate/settings.{type Settings}
+import gleam/list.{any, append, filter, find, first, map, sort}
+import gleam/option.{
+  type Option, None, Some, from_result, is_some, map as map_option, then,
+}
+import gleam/order.{type Order}
+import gleam/result.{try}
+import gleam/string.{lowercase}
+import gleam/time/timestamp.{type Timestamp, compare}
+
+/// What a status finds.
+pub type Status {
+  Status(
+    /// Every migration, then every repeatable file, in the order that
+    /// they run. An applied migration whose file is gone is in its place
+    /// by timestamp.
+    migrations: List(Entry),
+    /// The failed migration that blocks every run, if there is one.
+    blocked_by: Option(String),
+    /// The down lock, from the latest lock or unlock row.
+    down: DownLock,
+  )
+}
+
+/// One migration or repeatable file.
+pub type Entry {
+  Entry(
+    /// The name in the history, for example `20260101090000-create_widgets`
+    /// or `repeatable/1_widget_kinds`.
+    name: String,
+    kind: Kind,
+    state: State,
+    /// When it was applied: from `_migrations` for a migration, and the
+    /// end of its last applied run for a repeatable file.
+    applied_at: Option(Timestamp),
+    /// Whether down can revert it. `False` for a repeatable file, for a
+    /// migration with no down section, and for a missing file.
+    can_revert: Bool,
+  )
+}
+
+/// Whether an entry is a migration or a repeatable file.
+pub type Kind {
+  Migration
+  Repeatable
+}
+
+/// The state of an entry.
+pub type State {
+  /// Applied, and its file is unchanged.
+  Applied
+  /// The next run applies it. `out_of_order` is `True` for a migration
+  /// older than the newest applied one.
+  Pending(out_of_order: Bool)
+  /// Applied, but its file changed after it was applied. Both hashes are
+  /// in lowercase.
+  Changed(applied_sha256: String, file_sha256: String)
+  /// Its last run failed and is not repaired, so it blocks every run.
+  Failed
+  /// Applied, but its file is not in the migration folder.
+  Missing
+}
+
+/// The down lock, from the latest lock or unlock row.
+pub type DownLock {
+  /// Down is locked, by the database role `by`.
+  Locked(by: String, at: Timestamp, reason: Option(String))
+  /// Down was locked, and `by` unlocked it.
+  Unlocked(by: String, at: Timestamp, reason: Option(String))
+  /// Down was never locked on this database.
+  NeverLocked
+}
+
+/// Gives the status of the folder of `settings` against the database. It
+/// holds the migration lock, reads only, and never upgrades the tables.
+///
+/// ### Show the status of the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/status_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/postgres.{postgres}
+/// import dream_migrate/settings.{folder, settings}
+/// import dream_migrate/status.{type Status, get_status}
+/// import dream_postgres/config.{type Config}
+///
+/// /// The status of the migrations of the folder `migrations` on the
+/// /// database of `config`. It changes nothing.
+/// pub fn status(
+///   config: Config,
+///   migrations: String,
+/// ) -> Result(Status, Error(MigrateError)) {
+///   get_status(postgres(config), settings() |> folder(migrations))
+/// }
+/// ```
+pub fn get_status(
+  database: Database(connection),
+  settings: Settings,
+) -> Result(Status, Error(MigrateError)) {
+  use facts <- try(read_checked_facts(database, settings))
+  use folder <- try(read_folder(settings))
+  Ok(status_of(folder, facts.applied, facts.history))
+}
+
+/// The status of the folder against the applied migrations and the
+/// history.
+@internal
+pub fn status_of(
+  folder: Folder,
+  applied: List(AppliedMigration),
+  history: List(HistoryRow),
+) -> Status {
+  let failures = unrepaired_failures(history)
+  Status(
+    migrations: append(
+      migration_entries(folder, applied, failures),
+      map(folder.repeatables, repeatable_entry(_, history)),
+    ),
+    blocked_by: first(failures) |> from_result |> then(row_migration),
+    down: down_lock_of(history),
+  )
+}
+
+fn row_migration(row: HistoryRow) -> Option(String) {
+  row.migration
+}
+
+/// The migration files and the applied migrations with no file, in
+/// timestamp order.
+fn migration_entries(
+  folder: Folder,
+  applied: List(AppliedMigration),
+  failures: List(HistoryRow),
+) -> List(Entry) {
+  append(
+    map(folder.migrations, file_entry(_, applied, failures)),
+    applied
+      |> filter(has_no_file(_, folder.migrations))
+      |> map(missing_entry),
+  )
+  |> sort(by_time)
+  |> map(entry_of)
+}
+
+fn has_no_file(row: AppliedMigration, migrations: List(Migration)) -> Bool {
+  !any(migrations, is_file_of(_, row))
+}
+
+fn is_file_of(migration: Migration, row: AppliedMigration) -> Bool {
+  row.created_at == migration.created_at
+}
+
+fn by_time(one: #(Timestamp, Entry), other: #(Timestamp, Entry)) -> Order {
+  compare(one.0, other.0)
+}
+
+fn entry_of(timed: #(Timestamp, Entry)) -> Entry {
+  timed.1
+}
+
+fn missing_entry(row: AppliedMigration) -> #(Timestamp, Entry) {
+  #(
+    row.created_at,
+    Entry(
+      name: applied_name(row),
+      kind: Migration,
+      state: Missing,
+      applied_at: Some(row.applied_at),
+      can_revert: False,
+    ),
+  )
+}
+
+fn file_entry(
+  migration: Migration,
+  applied: List(AppliedMigration),
+  failures: List(HistoryRow),
+) -> #(Timestamp, Entry) {
+  let row = find(applied, is_file_of(migration, _)) |> from_result
+  #(
+    migration.created_at,
+    Entry(
+      name: migration.name_with_timestamp,
+      kind: Migration,
+      state: migration_state(migration, row, #(applied, failures)),
+      applied_at: map_option(row, applied_time),
+      can_revert: is_some(migration.down),
+    ),
+  )
+}
+
+fn applied_time(row: AppliedMigration) -> Timestamp {
+  row.applied_at
+}
+
+/// Failed comes first: a failed down leaves its migration applied. Stored
+/// hashes are compared in lowercase, as the check does.
+fn migration_state(
+  migration: Migration,
+  row: Option(AppliedMigration),
+  records: #(List(AppliedMigration), List(HistoryRow)),
+) -> State {
+  let #(applied, failures) = records
+  case any(failures, is_failure_of(_, migration)), row {
+    True, _ -> Failed
+    False, Some(row) -> applied_state(migration, lowercase(row.sha256))
+    False, None -> Pending(out_of_order: is_out_of_order(migration, applied))
+  }
+}
+
+fn is_failure_of(row: HistoryRow, migration: Migration) -> Bool {
+  row.migration == Some(migration.name_with_timestamp)
+}
+
+fn applied_state(migration: Migration, applied_sha256: String) -> State {
+  case applied_sha256 == migration.sha256 {
+    True -> Applied
+    False -> Changed(applied_sha256:, file_sha256: migration.sha256)
+  }
+}
+
+/// A repeatable file is applied when its last applied run has its hash.
+/// Otherwise it is pending, because the next run applies it.
+fn repeatable_entry(
+  repeatable: Repeatable,
+  history: List(HistoryRow),
+) -> Entry {
+  let last_run = last_applied_run(repeatable, history) |> from_result
+  Entry(
+    name: repeatable_history_name(repeatable),
+    kind: Repeatable,
+    state: repeatable_state(repeatable, last_run),
+    applied_at: then(last_run, finished_time),
+    can_revert: False,
+  )
+}
+
+fn finished_time(row: HistoryRow) -> Option(Timestamp) {
+  row.finished_at
+}
+
+fn repeatable_state(
+  repeatable: Repeatable,
+  last_run: Option(HistoryRow),
+) -> State {
+  case then(last_run, row_sha256) == Some(repeatable.sha256) {
+    True -> Applied
+    False -> Pending(out_of_order: False)
+  }
+}
+
+fn row_sha256(row: HistoryRow) -> Option(String) {
+  row.sha256
+}
+
+fn down_lock_of(history: List(HistoryRow)) -> DownLock {
+  case last_lock_change(history) {
+    Ok(HistoryRow(action: LockDown, done_by:, started_at:, reason:, ..)) ->
+      Locked(by: done_by, at: started_at, reason:)
+    Ok(HistoryRow(done_by:, started_at:, reason:, ..)) ->
+      Unlocked(by: done_by, at: started_at, reason:)
+    Error(Nil) -> NeverLocked
+  }
+}

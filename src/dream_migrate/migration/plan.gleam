@@ -168,7 +168,7 @@ pub fn is_down_locked(history: List(HistoryRow)) -> Bool {
 /// The row that locks down: the latest lock or unlock row, when it is a
 /// lock.
 fn locking_row(history: List(HistoryRow)) -> Result(HistoryRow, Nil) {
-  case last(filter(history, is_lock_or_unlock)) {
+  case last_lock_change(history) {
     Ok(HistoryRow(action: LockDown, ..) as row) -> Ok(row)
     _ -> Error(Nil)
   }
@@ -195,10 +195,33 @@ fn is_lock_or_unlock(row: HistoryRow) -> Bool {
   row.action == LockDown || row.action == UnlockDown
 }
 
+/// The failed up and down rows that no repair row points at. Each one
+/// blocks every run.
+pub fn unrepaired_failures(history: List(HistoryRow)) -> List(HistoryRow) {
+  filter(history, is_unrepaired_failure(_, history))
+}
+
+/// The latest lock or unlock row, if there is one.
+pub fn last_lock_change(history: List(HistoryRow)) -> Result(HistoryRow, Nil) {
+  last(filter(history, is_lock_or_unlock))
+}
+
+/// Whether a migration that is not applied is older than the newest
+/// applied migration.
+pub fn is_out_of_order(
+  migration: Migration,
+  applied: List(AppliedMigration),
+) -> Bool {
+  case max(applied, by_created_at) {
+    Ok(newest) -> is_older(migration, newest)
+    Error(Nil) -> False
+  }
+}
+
 fn refuse_blocking_failure(
   history: List(HistoryRow),
 ) -> Result(Nil, MigrateError) {
-  case filter(history, is_unrepaired_failure(_, history)) {
+  case unrepaired_failures(history) {
     [HistoryRow(id:, migration: Some(migration), ..), ..] ->
       Error(MigrateError(
         path: None,
@@ -352,10 +375,18 @@ fn check_order_against(
 
 /// Whether a repeatable file is new or changed since it was last applied.
 fn needs_run(repeatable: Repeatable, history: List(HistoryRow)) -> Bool {
-  case last(filter(history, is_applied_run_of(_, repeatable))) {
+  case last_applied_run(repeatable, history) {
     Ok(row) -> row.sha256 != Some(repeatable.sha256)
     Error(Nil) -> True
   }
+}
+
+/// The newest up row that applied a repeatable file, if there is one.
+pub fn last_applied_run(
+  repeatable: Repeatable,
+  history: List(HistoryRow),
+) -> Result(HistoryRow, Nil) {
+  last(filter(history, is_applied_run_of(_, repeatable)))
 }
 
 fn is_applied_run_of(row: HistoryRow, repeatable: Repeatable) -> Bool {
