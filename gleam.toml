@@ -28,7 +28,7 @@ gleam_json = ">= 3.0.0 and < 4.0.0"
 
 [dev-dependencies]
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
-dream_test = ">= 3.0.0 and < 4.0.0"
+dream_test = { path = "../dream_test-coverage" }
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 
 [tools.dream_snippets]
