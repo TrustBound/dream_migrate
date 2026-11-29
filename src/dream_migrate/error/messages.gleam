@@ -150,7 +150,7 @@ fn plan_message(reason: PlanReason) -> String {
       <> applied_sha256
       <> ", file now "
       <> file_sha256
-      <> "). Restore the file from git, or revert the migration"
+      <> "). Restore the file from git, or revert the migration with changed files accepted"
     AppliedFileMissing(migration:, folder:) ->
       ": "
       <> migration

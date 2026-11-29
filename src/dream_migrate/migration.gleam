@@ -76,8 +76,10 @@ pub fn apply_migrations(
 /// inside a transaction or outside one, removes the row of the migration
 /// from `_migrations`, and logs the run as a down row. Repeatable files
 /// are never reverted. It refuses while a failed migration is not
-/// repaired, when the file is missing or changed, and when the file has
-/// no down section. It reverts nothing when no migration is applied.
+/// repaired, when the file is missing, when the file has no down section,
+/// and when the file changed after it was applied. With
+/// `accept_changed_files` it runs a changed file, and its down row says
+/// so. It reverts nothing when no migration is applied.
 ///
 /// ### Revert the newest migration of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/revert_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///

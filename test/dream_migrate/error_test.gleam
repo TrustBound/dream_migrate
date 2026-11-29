@@ -550,7 +550,7 @@ pub fn tests() -> TestSuite {
         |> be_error()
         |> extract_message()
         |> be_equal(
-          "priv/migrations/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 1111111111111111111111111111111111111111111111111111111111111111). Restore the file from git, or revert the migration",
+          "priv/migrations/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 1111111111111111111111111111111111111111111111111111111111111111). Restore the file from git, or revert the migration with changed files accepted",
         )
         |> or_fail_with("Expected the changed file message")
       }),

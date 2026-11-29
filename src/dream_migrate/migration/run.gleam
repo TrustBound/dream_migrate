@@ -159,6 +159,8 @@ pub type Attempt {
     bookkeeping: Bookkeeping,
     /// The newest applied migration, when this one runs out of order.
     out_of_order_after: Option(String),
+    /// Whether down runs a file that changed after it was applied.
+    accepted_changed_file: Bool,
   )
 }
 
@@ -333,7 +335,7 @@ fn attempt_run(attempt: Attempt) -> NewRun {
     repairs: None,
     out_of_order: is_some(attempt.out_of_order_after),
     newest_applied: attempt.out_of_order_after,
-    accepted_changed_file: False,
+    accepted_changed_file: attempt.accepted_changed_file,
   )
 }
 
@@ -357,6 +359,7 @@ fn migration_attempt(
       created_at: migration.created_at,
     ),
     out_of_order_after:,
+    accepted_changed_file: False,
   )
 }
 
@@ -369,5 +372,6 @@ fn repeatable_attempt(repeatable: Repeatable) -> Attempt {
     sql: repeatable.up,
     bookkeeping: NoBookkeeping,
     out_of_order_after: None,
+    accepted_changed_file: False,
   )
 }

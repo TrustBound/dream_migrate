@@ -30,14 +30,18 @@ pub fn revert_on(
   ))
   case down_plan {
     NothingToRevert -> Ok(Report(ran: []))
-    RevertMigration(migration:, down:) ->
-      revert_attempt(migration, down)
+    RevertMigration(migration:, down:, accepted_changed_file:) ->
+      revert_attempt(migration, down, accepted_changed_file)
       |> run_attempt(session, _, migration.transaction)
       |> map(report_of)
   }
 }
 
-fn revert_attempt(migration: Migration, down: String) -> Attempt {
+fn revert_attempt(
+  migration: Migration,
+  down: String,
+  accepted_changed_file: Bool,
+) -> Attempt {
   Attempt(
     path: migration.path,
     name: migration.name_with_timestamp,
@@ -46,6 +50,7 @@ fn revert_attempt(migration: Migration, down: String) -> Attempt {
     sql: down,
     bookkeeping: DeleteApplied(created_at: migration.created_at),
     out_of_order_after: None,
+    accepted_changed_file:,
   )
 }
 

@@ -82,13 +82,19 @@ pub type DownPlan {
   /// No migration is applied, so there is nothing to revert.
   NothingToRevert
   /// Revert `migration` with `down`, the SQL of its down section.
-  RevertMigration(migration: Migration, down: String)
+  /// `accepted_changed_file` says that the file changed after it was
+  /// applied, and the settings accept that.
+  RevertMigration(
+    migration: Migration,
+    down: String,
+    accepted_changed_file: Bool,
+  )
 }
 
 /// The plan of down: the newest applied migration. It refuses to run
 /// while a failed migration is not repaired, when the file of that
-/// migration is missing or changed, and when the file has no down
-/// section.
+/// migration is missing, when it changed and the settings do not accept
+/// changed files, and when the file has no down section.
 pub fn plan_down(
   folder: Folder,
   applied: List(AppliedMigration),
@@ -121,13 +127,29 @@ fn plan_revert(
     find(folder.migrations, is_file_of(_, newest))
     |> replace_error(file_missing(newest, settings.folder)),
   )
-  use Nil <- try(check_hash(migration, [newest]))
-  down_section(migration)
+  use accepted_changed_file <- try(check_down_hash(migration, newest, settings))
+  down_section(migration, accepted_changed_file)
 }
 
-fn down_section(migration: Migration) -> Result(DownPlan, MigrateError) {
+/// Whether down accepts a changed file: `False` for an unchanged file.
+fn check_down_hash(
+  migration: Migration,
+  row: AppliedMigration,
+  settings: Settings,
+) -> Result(Bool, MigrateError) {
+  case row.sha256 == migration.sha256, settings.accept_changed_files {
+    True, _ -> Ok(False)
+    False, True -> Ok(True)
+    False, False -> Error(changed_after_applied(migration, row))
+  }
+}
+
+fn down_section(
+  migration: Migration,
+  accepted_changed_file: Bool,
+) -> Result(DownPlan, MigrateError) {
   case migration.down {
-    Some(down) -> Ok(RevertMigration(migration:, down:))
+    Some(down) -> Ok(RevertMigration(migration:, down:, accepted_changed_file:))
     None ->
       Error(MigrateError(
         path: Some(migration.path),
@@ -179,15 +201,22 @@ fn check_hash(
 ) -> Result(Nil, MigrateError) {
   case find(applied, has_created_at(_, migration.created_at)) {
     Ok(row) if row.sha256 != migration.sha256 ->
-      Error(MigrateError(
-        path: Some(migration.path),
-        reason: PlanFault(ChangedAfterApplied(
-          applied_sha256: row.sha256,
-          file_sha256: migration.sha256,
-        )),
-      ))
+      Error(changed_after_applied(migration, row))
     _ -> Ok(Nil)
   }
+}
+
+fn changed_after_applied(
+  migration: Migration,
+  row: AppliedMigration,
+) -> MigrateError {
+  MigrateError(
+    path: Some(migration.path),
+    reason: PlanFault(ChangedAfterApplied(
+      applied_sha256: row.sha256,
+      file_sha256: migration.sha256,
+    )),
+  )
 }
 
 fn check_file_present(
