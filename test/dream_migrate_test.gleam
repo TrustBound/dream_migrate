@@ -4,6 +4,7 @@
 import dream_migrate/check_test
 import dream_migrate/down_lock_test
 import dream_migrate/error_test
+import dream_migrate/migration/create_test
 import dream_migrate/migration/file_test
 import dream_migrate/migration/folder_test
 import dream_migrate/migration/plan_test
@@ -49,6 +50,7 @@ pub fn main() -> Nil {
     repair_test.tests(),
     settle_test.tests(),
     validate_test.tests(),
+    create_test.tests(),
     snippets_test.tests(),
   ])
   |> progress_reporter(progress.new())

@@ -285,7 +285,7 @@ fn file_missing(row: AppliedMigration, folder: String) -> MigrateError {
 }
 
 /// `YYYYMMDDHHMMSS` of a timestamp, in UTC, as in a file name.
-fn timestamp_digits(created_at: Timestamp) -> String {
+pub fn timestamp_digits(created_at: Timestamp) -> String {
   let #(date, time) = to_calendar(created_at, utc_offset)
   [
     #(date.year, 4),
