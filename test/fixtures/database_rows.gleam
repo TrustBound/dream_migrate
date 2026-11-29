@@ -1,5 +1,7 @@
 //// Plain SQL on a test database, to set up its state and to read it back.
 
+import dream_migrate/error.{type DatabaseFailure}
+import dream_migrate/postgres/failure.{postgres_error_to_database_failure}
 import dream_postgres/codec.{text}
 import dream_postgres/config.{type Config}
 import dream_postgres/pool.{
@@ -7,6 +9,7 @@ import dream_postgres/pool.{
 }
 import dream_postgres/query.{all, query, run_sql}
 import dream_postgres/row.{single}
+import gleam/result.{map_error}
 
 /// Runs `next` on one connection to the database of `config`.
 pub fn with_connection_to(config: Config, next: fn(Connection) -> a) -> a {
@@ -60,3 +63,22 @@ pub const script_table =
 );
 INSERT INTO public._migrations (name, sha256, createdAt)
 VALUES ('create_widgets', 'c23da5e0c1b53c638dfa528d71362f7a0fc36fd534f38af182a2d12504842cf7', '2026-01-01 09:00:00');"
+
+/// Runs SQL that a test checks, and gives what the database said.
+pub fn run_checked_sql(
+  config: Config,
+  sql: String,
+) -> Result(Nil, DatabaseFailure) {
+  use connection <- with_connection_to(config)
+  run_sql(sql, connection)
+  |> map_error(postgres_error_to_database_failure)
+}
+
+/// One running history row of an up, and the same row closed as applied.
+pub const running_row =
+  "INSERT INTO _migration_history (action, migration, outcome)
+VALUES ('up', '20260101090000-create_widgets', 'running');"
+
+pub const close_row =
+  "UPDATE _migration_history SET outcome = 'applied',
+  finished_at = now() WHERE id = 1;"

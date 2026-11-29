@@ -13,6 +13,7 @@ import dream_postgres/pool.{type Connection}
 import dream_postgres/query.{all, one, query, run_sql}
 import dream_postgres/row.{column, row, single}
 import gleam/result.{map_error, try}
+import gleam/string.{join}
 
 /// `_migrations` as cigogne and the deploy script make it.
 const create_migrations =
@@ -45,6 +46,52 @@ BEGIN
   END IF;
 END
 $$;"
+
+/// `_migration_history`: one row per action, append-only.
+const create_history =
+  "CREATE TABLE IF NOT EXISTS _migration_history (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  action text NOT NULL
+    CHECK (action IN ('up', 'down', 'repair', 'lock_down', 'unlock_down')),
+  migration text,
+  sha256 text,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  done_by text NOT NULL DEFAULT current_user,
+  outcome text NOT NULL
+    CHECK (outcome IN ('running', 'applied', 'rolled_back', 'failed')),
+  sql_state text,
+  error text,
+  reason text,
+  repairs bigint REFERENCES _migration_history (id),
+  out_of_order boolean NOT NULL DEFAULT false,
+  newest_applied text,
+  accepted_changed_file boolean NOT NULL DEFAULT false,
+  settled_by_next_run boolean NOT NULL DEFAULT false,
+  CHECK ((action IN ('lock_down', 'unlock_down')) = (migration IS NULL))
+);"
+
+/// A row is closed once: from running to its outcome, and never changed
+/// or deleted after that. The history is never emptied.
+const create_history_guard =
+  "CREATE OR REPLACE FUNCTION _migration_history_guard()
+RETURNS trigger AS $$
+BEGIN
+  IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+    RAISE EXCEPTION '_migration_history is append-only';
+  END IF;
+  IF OLD.outcome <> 'running' OR NEW.outcome = 'running' THEN
+    RAISE EXCEPTION 'a _migration_history row is closed once';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE OR REPLACE TRIGGER _migration_history_rows
+  BEFORE UPDATE OR DELETE ON _migration_history
+  FOR EACH ROW EXECUTE FUNCTION _migration_history_guard();
+CREATE OR REPLACE TRIGGER _migration_history_truncate
+  BEFORE TRUNCATE ON _migration_history
+  FOR EACH STATEMENT EXECUTE FUNCTION _migration_history_guard();"
 
 /// Makes or upgrades the tables of Dream Migrate. When `_migrations` has
 /// rows that share a timestamp, it changes nothing and names them. Else
@@ -90,5 +137,12 @@ fn upgrade_failed(error: Error(PostgresError)) -> UpgradeFailure {
 }
 
 fn upgrade_sql() -> String {
-  create_migrations <> "\n" <> lowercase_hashes <> "\n" <> add_unique_key
+  [
+    create_migrations,
+    lowercase_hashes,
+    add_unique_key,
+    create_history,
+    create_history_guard,
+  ]
+  |> join("\n")
 }

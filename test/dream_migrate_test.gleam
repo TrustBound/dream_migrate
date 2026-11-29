@@ -5,6 +5,7 @@ import dream_migrate/error_test
 import dream_migrate/migration/file_test
 import dream_migrate/migration/folder_test
 import dream_migrate/migration/plan_test
+import dream_migrate/postgres/history_table_test
 import dream_migrate/postgres/lock_test
 import dream_migrate/postgres/tables_test
 import dream_migrate/settings_test
@@ -26,6 +27,7 @@ pub fn main() -> Nil {
     settings_test.tests(),
     lock_test.tests(),
     tables_test.tests(),
+    history_table_test.tests(),
     plan_test.tests(),
     snippets_test.tests(),
   ])
