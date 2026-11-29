@@ -6,13 +6,14 @@ import dream_migrate/error.{
   BadMigrationName, FileFault, FolderFault, InTransaction, MarkerOutOfPlace,
   MigrateError, NoTransaction,
 }
-import dream_migrate/settings.{Settings}
+import dream_migrate/settings.{Settings, settings}
 import dream_test/matchers.{be_equal, be_none, be_some, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/failed_migration.{failed_migration}
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import snippets/app_settings.{app_settings}
+import snippets/client_deadline_settings.{client_deadline_settings}
 import snippets/emergency_settings.{
   forward_only_settings, hotfix_settings, revert_settings,
 }
@@ -152,6 +153,7 @@ pub fn tests() -> TestSuite {
           folder: "db/migrations",
           lock_timeout_milliseconds: 10_000,
           statement_timeout_milliseconds: 900_000,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -171,6 +173,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -190,6 +193,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: True,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -209,6 +213,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: True,
           allow_locked_down: True,
@@ -228,6 +233,7 @@ pub fn tests() -> TestSuite {
           folder: "priv/migrations",
           lock_timeout_milliseconds: 60_000,
           statement_timeout_milliseconds: 0,
+          query_timeout_milliseconds: None,
           allow_out_of_order: False,
           accept_changed_files: False,
           allow_locked_down: False,
@@ -235,6 +241,20 @@ pub fn tests() -> TestSuite {
           allow_missing_down: True,
         ))
         |> or_fail_with("Expected the settings of forward_only_settings")
+      }),
+    ]),
+    group("a client deadline", [
+      it("gives up on a query after 20 minutes", fn() {
+        // Act
+        let chosen = client_deadline_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(
+          Settings(..settings(), query_timeout_milliseconds: Some(1_200_000)),
+        )
+        |> or_fail_with("Expected a query timeout of 20 minutes")
       }),
     ]),
   ])
