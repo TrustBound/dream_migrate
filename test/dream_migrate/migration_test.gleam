@@ -10,21 +10,29 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/database_rows.{
-  cigogne_table, read_texts, run_setup_sql, same_timestamp_row,
+  cigogne_table, read_texts, run_setup_sql, run_setup_sql_after_upgrade,
+  same_timestamp_row,
 }
 import fixtures/plan_inputs.{day_one}
 import fixtures/test_database.{closed_port_config, with_test_database}
+import gleam/int.{to_string}
 import matchers/extract_cause.{extract_cause}
 import matchers/extract_database_failure.{extract_database_failure}
 import matchers/extract_kind_name.{extract_kind_name}
 import matchers/extract_message.{extract_message}
 import matchers/extract_reason.{extract_reason}
+import matchers/extract_split_hint.{extract_split_hint}
 import matchers/extract_sql_state.{extract_sql_state}
 import snippets/migrate_app.{migrate}
 
 const outcomes_sql = "SELECT outcome FROM _migration_history ORDER BY id"
 
 const applied_sql = "SELECT name::text FROM _migrations ORDER BY createdAt"
+
+fn settled_sql(id: Int) -> String {
+  "SELECT outcome || ' ' || settled_by_next_run::text FROM _migration_history WHERE id = "
+  <> to_string(id)
+}
 
 const tables_sql =
   "SELECT tablename::text FROM pg_tables WHERE tablename LIKE 'widget%' ORDER BY tablename"
@@ -274,6 +282,149 @@ pub fn tests() -> TestSuite {
           )),
         )
         |> or_fail_with("Expected the run to be blocked by row 2")
+      }),
+    ]),
+    group("a row that a crashed run left running", [
+      it("closes it as applied when the migration was recorded", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/crash")
+        run_setup_sql_after_upgrade(
+          config,
+          "INSERT INTO _migration_history (action, migration, outcome) VALUES ('up', '20260101090000-create_widgets', 'running')",
+        )
+        let _second = migrate(config, "test/fixtures/runs/crash")
+
+        // Act
+        let row = read_texts(config, settled_sql(3))
+
+        // Assert
+        row
+        |> should
+        |> be_equal(["applied true"])
+        |> or_fail_with("Expected row 3 closed as applied by the next run")
+      }),
+      it(
+        "closes it as rolled back when a migration inside a transaction was not recorded",
+        fn() {
+          use config <- with_test_database()
+          // Arrange
+          run_setup_sql_after_upgrade(
+            config,
+            "INSERT INTO _migration_history (action, migration, outcome) VALUES ('up', '20260101090000-create_widgets', 'running')",
+          )
+          let _run = migrate(config, "test/fixtures/runs/crash")
+
+          // Act
+          let row = read_texts(config, settled_sql(1))
+
+          // Assert
+          row
+          |> should
+          |> be_equal(["rolled_back true"])
+          |> or_fail_with(
+            "Expected row 1 closed as rolled back by the next run",
+          )
+        },
+      ),
+      it(
+        "closes it as failed when a migration outside a transaction was not recorded",
+        fn() {
+          use config <- with_test_database()
+          // Arrange
+          run_setup_sql_after_upgrade(
+            config,
+            "INSERT INTO _migration_history (action, migration, outcome) VALUES ('up', '20260102090000-index_widgets', 'running')",
+          )
+          let _run = migrate(config, "test/fixtures/runs/crash")
+
+          // Act
+          let row = read_texts(config, settled_sql(1))
+
+          // Assert
+          row
+          |> should
+          |> be_equal(["failed true"])
+          |> or_fail_with("Expected row 1 closed as failed by the next run")
+        },
+      ),
+      it("blocks the run after it closes a row as failed", fn() {
+        use config <- with_test_database()
+        // Arrange
+        run_setup_sql_after_upgrade(
+          config,
+          "INSERT INTO _migration_history (action, migration, outcome) VALUES ('up', '20260102090000-index_widgets', 'running')",
+        )
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/crash")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_cause()
+        |> extract_reason()
+        |> be_equal(
+          PlanFault(BlockedByFailedRun(
+            history_id: 1,
+            migration: "20260102090000-index_widgets",
+          )),
+        )
+        |> or_fail_with("Expected the run to be blocked by row 1")
+      }),
+    ]),
+    group("two statements that must each run alone", [
+      it("tells to put each statement in its own file", fn() {
+        use config <- with_test_database()
+        // Arrange
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/two_indexes")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_split_hint()
+        |> be_some()
+        |> be_equal(
+          "This file runs outside a transaction and holds more than one statement. Put each statement in its own file.",
+        )
+        |> or_fail_with("Expected the split hint")
+      }),
+      it("records the run as rolled back", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/two_indexes")
+
+        // Act
+        let outcomes = read_texts(config, outcomes_sql)
+
+        // Assert
+        outcomes
+        |> should
+        |> be_equal(["applied", "rolled_back"])
+        |> or_fail_with("Expected the second row rolled back")
+      }),
+      it("does not block the next run", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let _first = migrate(config, "test/fixtures/runs/two_indexes")
+
+        // Act
+        let report = migrate(config, "test/fixtures/runs/two_indexes")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_split_hint()
+        |> be_some()
+        |> be_equal(
+          "This file runs outside a transaction and holds more than one statement. Put each statement in its own file.",
+        )
+        |> or_fail_with("Expected the next run to try the file again")
       }),
     ]),
     group("a database that cannot be upgraded", [

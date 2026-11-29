@@ -3,9 +3,9 @@
 
 import dream_errors.{type Error}
 import dream_migrate/database.{
-  type Database, type NewRun, type Step, type StepFailure, type UpgradeFailure,
-  BookkeepingFailed, InsertApplied, NewRun, RunEnd, SectionFailed,
-  SharedTimestamps, Step, UpgradeFailed,
+  type AppliedMigration, type Database, type HistoryRow, type NewRun, type Step,
+  type StepFailure, type UpgradeFailure, BookkeepingFailed, InsertApplied,
+  NewRun, RunEnd, SectionFailed, SharedTimestamps, Step, UpgradeFailed,
 }
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseReason, type DatabaseStep,
@@ -16,14 +16,15 @@ import dream_migrate/error.{
 import dream_migrate/error/messages.{
   database_step_error, migrate_error_to_error, shared_timestamps_error,
 }
-import dream_migrate/migration/folder.{type Migration, read_folder}
+import dream_migrate/migration/folder.{type Folder, type Migration, read_folder}
 import dream_migrate/migration/plan.{plan_up}
+import dream_migrate/migration/settle.{settled_outcome}
 import dream_migrate/report.{
   type Outcome, type Ran, type Report, Applied, Failed, Ran, Report, RolledBack,
   Running, Up,
 }
 import dream_migrate/settings.{type Settings}
-import gleam/list.{try_map}
+import gleam/list.{filter, try_each, try_map}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace, try}
 
@@ -47,9 +48,12 @@ pub fn apply_on(
   use applied <- try(
     database.read_applied(connection) |> map_error(step_error(ReadingApplied)),
   )
-  use history <- try(
-    database.read_history(connection) |> map_error(step_error(ReadingHistory)),
+  use history <- try(read_history(session))
+  use Nil <- try(
+    filter(history, is_running)
+    |> try_each(settle_row(session, _, #(folder, applied))),
   )
+  use history <- try(read_history(session))
   use up_plan <- try(plan_up(folder, applied, history, settings))
   use ran <- try(try_map(up_plan.pending, apply_migration(session, _)))
   Ok(Report(ran:))
@@ -60,6 +64,35 @@ fn upgrade_error(failure: UpgradeFailure) -> Error(MigrateError) {
     SharedTimestamps(rows) -> shared_timestamps_error(rows)
     UpgradeFailed(failure) -> database_step_error(UpgradingTables, failure)
   }
+}
+
+fn read_history(
+  session: Session(connection),
+) -> Result(List(HistoryRow), Error(MigrateError)) {
+  session.database.read_history(session.connection)
+  |> map_error(step_error(ReadingHistory))
+}
+
+fn is_running(row: HistoryRow) -> Bool {
+  row.outcome == Running
+}
+
+/// Closes a row that a crashed run left running, as the next run.
+fn settle_row(
+  session: Session(connection),
+  row: HistoryRow,
+  state: #(Folder, List(AppliedMigration)),
+) -> Result(Nil, Error(MigrateError)) {
+  let #(folder, applied) = state
+  let end =
+    RunEnd(
+      id: row.id,
+      outcome: settled_outcome(row, folder, applied),
+      failure: None,
+      settled_by_next_run: True,
+    )
+  session.database.finish_run(session.connection, end)
+  |> map_error(step_error(WritingHistory))
 }
 
 fn step_error(
@@ -121,7 +154,7 @@ fn close_step_failure(
     #(id, SectionFailed(failure)) ->
       close_failed(
         session,
-        #(id, Failed, failure),
+        #(id, section_outcome(failure), failure),
         failed_error(migration, MigrationFailed(NoTransaction, failure)),
       )
     #(id, BookkeepingFailed(failure)) ->
@@ -130,6 +163,16 @@ fn close_step_failure(
         #(id, Failed, failure),
         failed_error(migration, MigrationNotRecorded(failure)),
       )
+  }
+}
+
+/// A statement outside a transaction that fails with SQLSTATE 25001
+/// never ran: PostgreSQL rolled back the whole message. Any other failure
+/// may leave the database half changed.
+fn section_outcome(failure: DatabaseFailure) -> Outcome {
+  case failure.sql_state {
+    Some("25001") -> RolledBack
+    _ -> Failed
   }
 }
 

@@ -124,3 +124,10 @@ pub const full_history_rows =
 VALUES ('up', '20260101090000-create_widgets', 'failed', now());
 INSERT INTO _migration_history (action, migration, sha256, outcome, finished_at, sql_state, error, reason, repairs, out_of_order, newest_applied, accepted_changed_file, settled_by_next_run)
 VALUES ('up', '20260101090000-create_widgets', '1111111111111111111111111111111111111111111111111111111111111111', 'applied', now(), '22012', 'division by zero', 'fixed by hand', 1, true, '20260102090000-add_widget_color', true, true);"
+
+/// Makes the tables of Dream Migrate, then runs SQL that sets up a test.
+pub fn run_setup_sql_after_upgrade(config: Config, sql: String) -> Nil {
+  use connection <- with_upgraded_connection(config)
+  let assert Ok(Nil) = run_sql(sql, connection)
+  Nil
+}
