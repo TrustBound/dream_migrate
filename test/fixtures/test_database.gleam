@@ -10,10 +10,16 @@ import dream_postgres/query.{run_sql}
 
 /// Runs `next` with the config of a new, empty database, then drops it.
 pub fn with_test_database(next: fn(Config) -> a) -> a {
+  use name <- with_named_test_database()
+  next(server_config(name))
+}
+
+/// Runs `next` with the name of a new, empty database, then drops it.
+pub fn with_named_test_database(next: fn(String) -> a) -> a {
   let name = unique_database_name()
   let assert Ok(server) = start_pool(server_config("dream_test"))
   let assert Ok(Nil) = run_sql("CREATE DATABASE " <> name, server)
-  let result = next(server_config(name))
+  let result = next(name)
   let assert Ok(Nil) =
     run_sql("DROP DATABASE " <> name <> " WITH (FORCE)", server)
   stop_pool(server)
