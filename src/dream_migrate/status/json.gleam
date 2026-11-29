@@ -3,8 +3,8 @@
 
 import dream_migrate/status.{
   type DownLock, type Entry, type Kind, type State, type Status, Applied,
-  Changed, Failed, Locked, Migration, Missing, NeverLocked, Pending, Repeatable,
-  Unlocked,
+  Changed, Failed, Locked, Migration, Missing, NeverLocked, Pending, Removed,
+  Repeatable, Unlocked,
 }
 import gleam/json.{type Json, array, bool, null, nullable, object, string}
 import gleam/list.{flatten}
@@ -52,6 +52,7 @@ fn state_name(state: State) -> String {
     Changed(..) -> "changed"
     Failed -> "failed"
     Missing -> "missing"
+    Removed -> "removed"
   }
 }
 
@@ -62,7 +63,7 @@ fn state_fields(state: State) -> List(#(String, Json)) {
       #("file_sha256", string(file_sha256)),
     ]
     Pending(out_of_order:) -> [#("out_of_order", bool(out_of_order))]
-    Applied | Failed | Missing -> []
+    Applied | Failed | Missing | Removed -> []
   }
 }
 

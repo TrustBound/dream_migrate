@@ -2,7 +2,7 @@
 
 import dream_migrate/status.{
   Applied, Changed, Entry, Failed, Locked, Migration, Missing, NeverLocked,
-  Pending, Repeatable, Status, Unlocked,
+  Pending, Removed, Repeatable, Status, Unlocked,
 }
 import dream_migrate/status/json.{status_to_json}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -32,10 +32,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[{\"name\":\"20260101090000-create_widgets\",\"kind\":\"migration\",\"state\":\"applied\",\"applied_at\":\"2026-01-03T09:00:00Z\",\"can_revert\":true}],\"blocked_by\":null,\"down\":{\"locked\":false,\"by\":null,\"at\":null,\"reason\":null}}",
@@ -60,10 +60,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[{\"name\":\"20260101090000-create_widgets\",\"kind\":\"migration\",\"state\":\"changed\",\"applied_at\":\"2026-01-03T09:00:00Z\",\"applied_sha256\":\"aaaa\",\"file_sha256\":\"1111\",\"can_revert\":true}],\"blocked_by\":null,\"down\":{\"locked\":false,\"by\":null,\"at\":null,\"reason\":null}}",
@@ -88,10 +88,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[{\"name\":\"repeatable/1_widget_kinds\",\"kind\":\"repeatable\",\"state\":\"pending\",\"applied_at\":null,\"out_of_order\":false,\"can_revert\":false}],\"blocked_by\":\"20260102090000-index_widget_parts\",\"down\":{\"locked\":false,\"by\":null,\"at\":null,\"reason\":null}}",
@@ -116,10 +116,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[{\"name\":\"20260101090000-create_widgets\",\"kind\":\"migration\",\"state\":\"failed\",\"applied_at\":null,\"can_revert\":true}],\"blocked_by\":null,\"down\":{\"locked\":false,\"by\":null,\"at\":null,\"reason\":null}}",
@@ -144,15 +144,43 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[{\"name\":\"20260101090000-create_widgets\",\"kind\":\"migration\",\"state\":\"missing\",\"applied_at\":\"2026-01-03T09:00:00Z\",\"can_revert\":false}],\"blocked_by\":null,\"down\":{\"locked\":false,\"by\":null,\"at\":null,\"reason\":null}}",
         )
         |> or_fail_with("Expected the JSON of a missing migration")
+      }),
+      it("writes a removed repeatable file", fn() {
+        // Arrange
+        let found =
+          Status(
+            migrations: [
+              Entry(
+                name: "repeatable/4_old_settings",
+                kind: Repeatable,
+                state: Removed,
+                applied_at: Some(day_three()),
+                can_revert: False,
+              ),
+            ],
+            blocked_by: None,
+            down: NeverLocked,
+          )
+
+        // Act
+        let document = status_to_json(found)
+
+        // Assert
+        document
+        |> should
+        |> be_equal(
+          "{\"migrations\":[{\"name\":\"repeatable/4_old_settings\",\"kind\":\"repeatable\",\"state\":\"removed\",\"applied_at\":\"2026-01-03T09:00:00Z\",\"can_revert\":false}],\"blocked_by\":null,\"down\":{\"locked\":false,\"by\":null,\"at\":null,\"reason\":null}}",
+        )
+        |> or_fail_with("Expected the JSON of a removed repeatable file")
       }),
       it("writes who locked down, when and why", fn() {
         // Arrange
@@ -164,10 +192,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[],\"blocked_by\":null,\"down\":{\"locked\":true,\"by\":\"migrator\",\"at\":\"2026-01-01T09:00:00Z\",\"reason\":null}}",
@@ -188,10 +216,10 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let json = status_to_json(found)
+        let document = status_to_json(found)
 
         // Assert
-        json
+        document
         |> should
         |> be_equal(
           "{\"migrations\":[],\"blocked_by\":null,\"down\":{\"locked\":false,\"by\":\"dara\",\"at\":\"2026-01-02T09:00:00Z\",\"reason\":\"staging copy of production\"}}",
