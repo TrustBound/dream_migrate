@@ -25,14 +25,14 @@
 import dream_errors.{type Error}
 import dream_migrate/database.{type Database, type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
-import dream_migrate/error/messages.{locked_connection_error}
-import dream_migrate/migration/create.{create_file}
-import dream_migrate/migration/lock_down.{lock_on}
-import dream_migrate/migration/repair.{repair_on}
-import dream_migrate/migration/revert.{revert_on}
-import dream_migrate/migration/run.{Session, apply_on}
-import dream_migrate/migration/unlock.{unlock_on}
-import dream_migrate/migration/validate.{check_migrations}
+import dream_migrate/internal/error/messages.{locked_connection_error}
+import dream_migrate/internal/migration/create.{create_file}
+import dream_migrate/internal/migration/lock_down.{lock_on}
+import dream_migrate/internal/migration/repair.{repair_on}
+import dream_migrate/internal/migration/revert.{revert_on}
+import dream_migrate/internal/migration/run.{Session, apply_on}
+import dream_migrate/internal/migration/unlock.{unlock_on}
+import dream_migrate/internal/migration/validate.{check_migrations}
 import dream_migrate/report.{type Report, type Validation}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}

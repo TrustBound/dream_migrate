@@ -1,9 +1,11 @@
 //// Plain SQL on a test database, to set up its state and to read it back.
 
 import dream_migrate/error.{type DatabaseFailure}
-import dream_migrate/postgres/failure.{postgres_error_to_database_failure}
-import dream_migrate/postgres/history.{action_codec, outcome_codec}
-import dream_migrate/postgres/tables.{upgrade_tables}
+import dream_migrate/internal/postgres/failure.{
+  postgres_error_to_database_failure,
+}
+import dream_migrate/internal/postgres/history.{action_codec, outcome_codec}
+import dream_migrate/internal/postgres/tables.{upgrade_tables}
 import dream_migrate/report.{type Action, type Outcome}
 import dream_postgres/codec.{nullable, text}
 import dream_postgres/config.{type Config}

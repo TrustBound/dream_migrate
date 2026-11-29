@@ -31,13 +31,15 @@ import dream_migrate/database.{
   type CheckedFacts, type CheckedFailure, type Database, AppliedReadFailed,
   CheckedFacts, Database, HistoryReadFailed,
 }
-import dream_migrate/postgres/applied.{read_applied}
-import dream_migrate/postgres/history.{
+import dream_migrate/internal/postgres/applied.{read_applied}
+import dream_migrate/internal/postgres/history.{
   finish_run, read_history, start_run, write_lock_row,
 }
-import dream_migrate/postgres/lock.{with_locked_connection}
-import dream_migrate/postgres/steps.{run_in_transaction, run_without_transaction}
-import dream_migrate/postgres/tables.{upgrade_tables}
+import dream_migrate/internal/postgres/lock.{with_locked_connection}
+import dream_migrate/internal/postgres/steps.{
+  run_in_transaction, run_without_transaction,
+}
+import dream_migrate/internal/postgres/tables.{upgrade_tables}
 import dream_postgres/config.{type Config}
 import dream_postgres/pool.{type Connection}
 

@@ -1,5 +1,7 @@
 import dream_migrate/error.{type FileReason}
-import dream_migrate/migration/file.{type MigrationFile, parse_migration_file}
+import dream_migrate/internal/migration/file.{
+  type MigrationFile, parse_migration_file,
+}
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }

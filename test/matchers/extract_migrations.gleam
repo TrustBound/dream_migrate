@@ -1,4 +1,4 @@
-import dream_migrate/migration/folder.{type Folder, type Migration}
+import dream_migrate/internal/migration/folder.{type Folder, type Migration}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 
 /// The migration files of a folder, in the order that they run.

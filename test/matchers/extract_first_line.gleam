@@ -1,4 +1,4 @@
-import dream_migrate/cli/results.{type Printed}
+import dream_migrate/internal/cli/results.{type Printed}
 import dream_test/types.{
   type MatchResult, AssertionFailure, MatchFailed, MatchOk,
 }

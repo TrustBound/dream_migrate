@@ -1,22 +1,28 @@
 //// Tests for the status of the migrations.
 
 import dream_migrate/database.{AppliedMigration, HistoryRow}
-import dream_migrate/migration/folder.{Folder}
 import dream_migrate/report
+import dream_migrate/settings.{allow_missing_down, folder, settings}
 import dream_migrate/status.{
   Applied, Changed, Entry, Failed, Locked, Migration, Missing, NeverLocked,
-  Pending, Removed, Repeatable, Status, Unlocked, status_of,
+  Pending, Removed, Repeatable, Status, Unlocked, get_status,
 }
 import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/database_rows.{read_texts, run_setup_sql}
-import fixtures/plan_inputs.{
-  add_widget_color, applied_row, create_widgets, create_widgets_without_down,
-  day_one, day_three, day_two, history_row, widget_kinds,
+import fixtures/fake_database.{fake_database}
+import fixtures/plan_inputs.{day_one, day_three, day_two, history_row}
+import fixtures/status_folders.{
+  add_widget_color_folder, applied_add_widget_color, applied_create_widgets,
+  both_folder, create_widgets_folder, create_widgets_sha256, empty_folder,
+  repeatable_only_folder, widget_kinds_sha256, with_repeatable_folder,
+  without_down_folder,
 }
 import fixtures/test_database.{with_test_database}
 import gleam/option.{None, Some}
+import matchers/extract_down_lock.{extract_down_lock}
+import matchers/extract_entries.{extract_entries}
 import matchers/extract_entry_states.{extract_entry_states}
 import snippets/migrate_app.{migrate}
 import snippets/status_app.{status}
@@ -26,14 +32,20 @@ pub fn tests() -> TestSuite {
     group("migration files", [
       it("shows an applied migration with when it was applied", fn() {
         // Arrange
-        let folder = Folder(migrations: [create_widgets()], repeatables: [])
+        let folder_settings = settings() |> folder(create_widgets_folder)
 
         // Act
-        let found = status_of(folder, [applied_row(create_widgets())], [])
+        let found =
+          get_status(
+            fake_database([applied_create_widgets()], []),
+            folder_settings,
+          )
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
@@ -47,14 +59,16 @@ pub fn tests() -> TestSuite {
       }),
       it("shows a pending migration", fn() {
         // Arrange
-        let folder = Folder(migrations: [create_widgets()], repeatables: [])
+        let folder_settings = settings() |> folder(create_widgets_folder)
 
         // Act
-        let found = status_of(folder, [], [])
+        let found = get_status(fake_database([], []), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
@@ -68,18 +82,20 @@ pub fn tests() -> TestSuite {
       }),
       it("marks a pending migration older than the newest applied one", fn() {
         // Arrange
-        let folder =
-          Folder(
-            migrations: [create_widgets(), add_widget_color()],
-            repeatables: [],
-          )
+        let folder_settings = settings() |> folder(both_folder)
 
         // Act
-        let found = status_of(folder, [applied_row(add_widget_color())], [])
+        let found =
+          get_status(
+            fake_database([applied_add_widget_color()], []),
+            folder_settings,
+          )
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
@@ -100,27 +116,29 @@ pub fn tests() -> TestSuite {
       }),
       it("shows a changed migration with both hashes in lowercase", fn() {
         // Arrange
-        let folder = Folder(migrations: [create_widgets()], repeatables: [])
+        let folder_settings = settings() |> folder(create_widgets_folder)
         let applied = [
           AppliedMigration(
-            ..applied_row(create_widgets()),
+            ..applied_create_widgets(),
             sha256: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
           ),
         ]
 
         // Act
-        let found = status_of(folder, applied, [])
+        let found = get_status(fake_database(applied, []), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
             kind: Migration,
             state: Changed(
               applied_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              file_sha256: "1111111111111111111111111111111111111111111111111111111111111111",
+              file_sha256: create_widgets_sha256,
             ),
             applied_at: Some(day_three()),
             can_revert: True,
@@ -130,15 +148,16 @@ pub fn tests() -> TestSuite {
       }),
       it("shows a failed migration, and that it blocks runs", fn() {
         // Arrange
-        let folder = Folder(migrations: [create_widgets()], repeatables: [])
+        let folder_settings = settings() |> folder(create_widgets_folder)
         let history = [HistoryRow(..history_row(), outcome: report.Failed)]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
         found
         |> should
+        |> be_ok()
         |> be_equal(Status(
           migrations: [
             Entry(
@@ -156,15 +175,17 @@ pub fn tests() -> TestSuite {
       }),
       it("says a migration with no down section cannot be reverted", fn() {
         // Arrange
-        let folder =
-          Folder(migrations: [create_widgets_without_down()], repeatables: [])
+        let folder_settings =
+          settings() |> folder(without_down_folder) |> allow_missing_down
 
         // Act
-        let found = status_of(folder, [], [])
+        let found = get_status(fake_database([], []), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
@@ -178,14 +199,20 @@ pub fn tests() -> TestSuite {
       }),
       it("shows an applied migration whose file is gone, in its place", fn() {
         // Arrange
-        let folder = Folder(migrations: [add_widget_color()], repeatables: [])
+        let folder_settings = settings() |> folder(add_widget_color_folder)
 
         // Act
-        let found = status_of(folder, [applied_row(create_widgets())], [])
+        let found =
+          get_status(
+            fake_database([applied_create_widgets()], []),
+            folder_settings,
+          )
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
@@ -210,15 +237,16 @@ pub fn tests() -> TestSuite {
     group("repeatable files", [
       it("lists repeatable files after the migrations", fn() {
         // Arrange
-        let folder =
-          Folder(migrations: [create_widgets()], repeatables: [widget_kinds()])
+        let folder_settings = settings() |> folder(with_repeatable_folder)
 
         // Act
-        let found = status_of(folder, [], [])
+        let found = get_status(fake_database([], []), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "20260101090000-create_widgets",
@@ -239,22 +267,24 @@ pub fn tests() -> TestSuite {
       }),
       it("shows an applied repeatable file with its last applied time", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [widget_kinds()])
+        let folder_settings = settings() |> folder(repeatable_only_folder)
         let history = [
           HistoryRow(
             ..history_row(),
             migration: Some("repeatable/1_widget_kinds"),
-            sha256: Some(widget_kinds().sha256),
+            sha256: Some(widget_kinds_sha256),
             finished_at: Some(day_two()),
           ),
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "repeatable/1_widget_kinds",
@@ -268,7 +298,7 @@ pub fn tests() -> TestSuite {
       }),
       it("shows a changed repeatable file as pending", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [widget_kinds()])
+        let folder_settings = settings() |> folder(repeatable_only_folder)
         let history = [
           HistoryRow(
             ..history_row(),
@@ -279,11 +309,13 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "repeatable/1_widget_kinds",
@@ -297,12 +329,12 @@ pub fn tests() -> TestSuite {
       }),
       it("lists a deleted repeatable file as removed, with when it ran", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [])
+        let folder_settings = settings() |> folder(empty_folder)
         let history = [
           HistoryRow(
             ..history_row(),
             migration: Some("repeatable/1_widget_kinds"),
-            sha256: Some(widget_kinds().sha256),
+            sha256: Some(widget_kinds_sha256),
             finished_at: Some(day_one()),
           ),
           HistoryRow(
@@ -315,11 +347,13 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "repeatable/1_widget_kinds",
@@ -333,7 +367,7 @@ pub fn tests() -> TestSuite {
       }),
       it("lists removed repeatable files after the ones in the folder", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [widget_kinds()])
+        let folder_settings = settings() |> folder(repeatable_only_folder)
         let history = [
           HistoryRow(
             ..history_row(),
@@ -344,11 +378,13 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([
           Entry(
             name: "repeatable/1_widget_kinds",
@@ -369,7 +405,7 @@ pub fn tests() -> TestSuite {
       }),
       it("does not list a repeatable file that never applied as removed", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [])
+        let folder_settings = settings() |> folder(empty_folder)
         let history = [
           HistoryRow(
             ..history_row(),
@@ -379,11 +415,13 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.migrations
+        found
         |> should
+        |> be_ok()
+        |> extract_entries()
         |> be_equal([])
         |> or_fail_with("Expected nothing listed")
       }),
@@ -391,20 +429,23 @@ pub fn tests() -> TestSuite {
     group("the down lock", [
       it("shows down never locked", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [])
+        let folder_settings = settings() |> folder(empty_folder)
 
         // Act
-        let found = status_of(folder, [], [history_row()])
+        let found =
+          get_status(fake_database([], [history_row()]), folder_settings)
 
         // Assert
-        found.down
+        found
         |> should
+        |> be_ok()
+        |> extract_down_lock()
         |> be_equal(NeverLocked)
         |> or_fail_with("Expected down never locked")
       }),
       it("shows who locked down, when and why", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [])
+        let folder_settings = settings() |> folder(empty_folder)
         let history = [
           HistoryRow(
             ..history_row(),
@@ -416,11 +457,13 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.down
+        found
         |> should
+        |> be_ok()
+        |> extract_down_lock()
         |> be_equal(Locked(
           by: "migrator",
           at: day_one(),
@@ -430,7 +473,7 @@ pub fn tests() -> TestSuite {
       }),
       it("shows who unlocked down after a lock", fn() {
         // Arrange
-        let folder = Folder(migrations: [], repeatables: [])
+        let folder_settings = settings() |> folder(empty_folder)
         let history = [
           HistoryRow(
             ..history_row(),
@@ -450,11 +493,13 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let found = status_of(folder, [], history)
+        let found = get_status(fake_database([], history), folder_settings)
 
         // Assert
-        found.down
+        found
         |> should
+        |> be_ok()
+        |> extract_down_lock()
         |> be_equal(Unlocked(
           by: "dara",
           at: day_two(),

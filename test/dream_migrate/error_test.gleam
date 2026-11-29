@@ -8,12 +8,12 @@ import dream_migrate/error.{
   Connecting, DatabaseFailure, InTransaction, NoTransaction, ReadingApplied,
   ReadingHistory, TakingLock, UpgradingTables, WritingHistory,
 }
-import dream_migrate/error/messages.{
+import dream_migrate/internal/error/messages.{
   database_step_error, locked_connection_error, migrate_error_to_error,
   shared_timestamps_error,
 }
-import dream_migrate/migration/folder.{Folder, read_folder}
-import dream_migrate/migration/plan.{plan_up}
+import dream_migrate/internal/migration/folder.{Folder, read_folder}
+import dream_migrate/internal/migration/plan.{plan_up}
 import dream_migrate/report.{Failed, SharedTimestamp}
 import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{

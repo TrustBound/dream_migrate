@@ -4,7 +4,7 @@
 import dream_errors.{type Error}
 import dream_migrate/database.{type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
-import dream_migrate/postgres/lock.{with_locked_connection}
+import dream_migrate/internal/postgres/lock.{with_locked_connection}
 import dream_migrate/report.{type Report, Report}
 import dream_migrate/settings.{type Settings}
 import dream_postgres/codec.{bool, int, text}
