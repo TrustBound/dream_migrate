@@ -20,7 +20,7 @@ import dream_migrate/report.{
 import dream_migrate/settings.{type Settings}
 import gleam/int.{to_string}
 import gleam/list.{any, filter, find, last, map, max, try_each}
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some, from_result, map as map_option}
 import gleam/order.{type Order, Lt}
 import gleam/result.{map_error, try}
 import gleam/string.{concat, pad_start}
@@ -146,8 +146,20 @@ fn is_file_of(migration: Migration, row: AppliedMigration) -> Bool {
   migration.created_at == row.created_at
 }
 
+/// The name of the newest applied migration in the history, for example
+/// `20260102090000-add_widget_color`. `None` when nothing is applied.
+pub fn newest_applied_name(applied: List(AppliedMigration)) -> Option(String) {
+  max(applied, by_created_at)
+  |> from_result
+  |> map_option(applied_name)
+}
+
+fn applied_name(row: AppliedMigration) -> String {
+  timestamp_digits(row.created_at) <> "-" <> row.name
+}
+
 fn file_missing(row: AppliedMigration, folder: String) -> MigrateError {
-  let name_with_timestamp = timestamp_digits(row.created_at) <> "-" <> row.name
+  let name_with_timestamp = applied_name(row)
   MigrateError(
     path: Some(folder <> "/" <> name_with_timestamp <> ".sql"),
     reason: PlanFault(AppliedFileMissing(
@@ -217,7 +229,7 @@ fn check_order_against(
     [first, ..], False ->
       Error(MigrateError(
         path: Some(first.path),
-        reason: PlanFault(OutOfOrder(newest_applied: newest.name)),
+        reason: PlanFault(OutOfOrder(newest_applied: applied_name(newest))),
       ))
     _, _ -> Ok(out_of_order)
   }

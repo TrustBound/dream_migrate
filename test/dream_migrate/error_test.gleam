@@ -602,7 +602,7 @@ pub fn tests() -> TestSuite {
           |> be_error()
           |> extract_message()
           |> be_equal(
-            "priv/migrations/20260101090000-create_widgets.sql: is older than the newest applied migration, add_widget_color. Give it a new timestamp, or allow out of order",
+            "priv/migrations/20260101090000-create_widgets.sql: is older than the newest applied migration, 20260102090000-add_widget_color. Give it a new timestamp, or allow out of order",
           )
           |> or_fail_with("Expected the out of order message")
         },
