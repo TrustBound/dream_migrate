@@ -18,6 +18,7 @@ import fixtures/session_probe.{
 }
 import fixtures/test_database.{closed_port_config, with_test_database}
 import gleam/erlang/process.{new_subject, receive}
+import gleam/option.{None}
 import matchers/be_connect_failed.{be_connect_failed}
 import matchers/be_lock_timed_out.{be_lock_timed_out}
 import matchers/extract_sql_state.{extract_sql_state}
@@ -64,7 +65,7 @@ pub fn tests() -> TestSuite {
         run
         |> should
         |> be_ok()
-        |> be_equal(Ok(Report(ran: [])))
+        |> be_equal(Ok(Report(ran: [], down_lock: None)))
         |> or_fail_with("Expected the empty report of the run")
       }),
       it("releases the migration lock after the run", fn() {
@@ -97,7 +98,7 @@ pub fn tests() -> TestSuite {
           second
           |> should
           |> be_ok()
-          |> be_equal(Ok(Report(ran: [])))
+          |> be_equal(Ok(Report(ran: [], down_lock: None)))
           |> or_fail_with("Expected the second run to get the lock at once")
         },
       ),

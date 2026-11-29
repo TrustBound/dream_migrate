@@ -2,7 +2,9 @@
 //// test server.
 
 import dream_migrate/database.{HistoryRow, NewRun, RunEnd}
-import dream_migrate/postgres/history.{finish_run, read_history, start_run}
+import dream_migrate/postgres/history.{
+  finish_run, read_history, start_run, write_lock_row,
+}
 import dream_migrate/report.{
   Applied, Down, Failed, LockDown, Repair, RolledBack, Running, UnlockDown,
 }
@@ -13,6 +15,7 @@ import fixtures/database_rows.{with_upgraded_connection}
 import fixtures/plan_inputs.{division_by_zero, new_up_run, stored_row}
 import fixtures/test_database.{with_test_database}
 import gleam/option.{None, Some}
+import matchers/extract_done_by.{extract_done_by}
 import matchers/extract_history_without_times.{extract_history_without_times}
 import matchers/extract_sql_state.{extract_sql_state}
 
@@ -192,6 +195,47 @@ pub fn tests() -> TestSuite {
           ),
         ])
         |> or_fail_with("Expected the lock row and the unlock row")
+      }),
+      it("writes a closed lock row and gives who wrote it", fn() {
+        use config <- with_test_database()
+        use connection <- with_upgraded_connection(config)
+        // Arrange
+
+        // Act
+        let written = write_lock_row(connection, LockDown, Some("production"))
+
+        // Assert
+        written
+        |> should
+        |> be_ok()
+        |> extract_done_by()
+        |> be_equal("dream")
+        |> or_fail_with("Expected the lock row to be written by dream")
+      }),
+      it("keeps the reason of a lock row that it wrote", fn() {
+        use config <- with_test_database()
+        use connection <- with_upgraded_connection(config)
+        // Arrange
+        let _written = write_lock_row(connection, UnlockDown, Some("restored"))
+
+        // Act
+        let history = read_history(connection)
+
+        // Assert
+        history
+        |> should
+        |> be_ok()
+        |> extract_history_without_times()
+        |> be_equal([
+          HistoryRow(
+            ..stored_row(),
+            action: UnlockDown,
+            migration: None,
+            sha256: None,
+            reason: Some("restored"),
+          ),
+        ])
+        |> or_fail_with("Expected one closed unlock row with its reason")
       }),
       it("refuses to close a run that does not exist", fn() {
         use config <- with_test_database()

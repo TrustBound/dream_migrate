@@ -31,7 +31,10 @@ pub fn repair_on(
   )
   session.database.start_run(session.connection, repair_run(failed, reason))
   |> map_error(database_step_error(WritingHistory, _))
-  |> replace(Report(ran: [Ran(migration:, action: Repair, outcome: Applied)]))
+  |> replace(Report(
+    ran: [Ran(migration:, action: Repair, outcome: Applied)],
+    down_lock: None,
+  ))
 }
 
 /// The row that a repair of `migration` points at: its newest up or down

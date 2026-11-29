@@ -13,6 +13,7 @@ import dream_postgres/pool.{type Connection, start_pool, stop_pool}
 import dream_postgres/query.{all, one, parameter, query}
 import dream_postgres/row.{column, row, single}
 import gleam/erlang/process.{type Subject, send, spawn}
+import gleam/option.{None}
 
 /// What a run saw on its own connection.
 pub type SessionFacts {
@@ -23,7 +24,7 @@ pub type SessionFacts {
 pub fn empty_run(
   _connection: Connection,
 ) -> Result(Report, Error(MigrateError)) {
-  Ok(Report(ran: []))
+  Ok(Report(ran: [], down_lock: None))
 }
 
 /// A run that sends the advisory locks that its connection holds and its
@@ -34,7 +35,7 @@ pub fn send_session_facts(
 ) -> Result(Report, Error(MigrateError)) {
   let assert Ok(found) = one(session_query(), session_reader(), connection)
   send(facts, found)
-  Ok(Report(ran: []))
+  Ok(Report(ran: [], down_lock: None))
 }
 
 /// A second run on the same database, with its own config and settings.
@@ -57,7 +58,7 @@ pub fn send_second_run(
     results,
     with_locked_connection(second.config, second.settings, empty_run),
   )
-  Ok(Report(ran: []))
+  Ok(Report(ran: [], down_lock: None))
 }
 
 /// A run that, while it holds the lock, starts `second` in another
@@ -70,7 +71,7 @@ pub fn send_lost_second_run(
 ) -> Result(Report, Error(MigrateError)) {
   let _waiting = spawn(send_waiting_run(second, results))
   terminate_waiting_backend(connection, 1000)
-  Ok(Report(ran: []))
+  Ok(Report(ran: [], down_lock: None))
 }
 
 fn send_waiting_run(
@@ -153,5 +154,5 @@ pub fn cut_own_connection(
       single(bool),
       connection,
     )
-  Ok(Report(ran: []))
+  Ok(Report(ran: [], down_lock: None))
 }

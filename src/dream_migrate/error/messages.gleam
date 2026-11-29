@@ -9,14 +9,14 @@ import dream_migrate/error.{
   type FolderReason, type MigrateError, type PlanReason, type Reason,
   AlreadyRepaired, AppliedFileMissing, AppliedRowsShareTimestamp,
   BadMigrationName, BadRepeatableName, BlockedByFailedRun, ChangedAfterApplied,
-  Connecting, DatabaseFault, DatabaseStepFailed, DownSectionInRepeatable,
-  EmptyDownSection, EmptyUpSection, FileFault, FileNotRead, FileNotText,
-  FolderFault, FolderNotRead, MarkerOutOfPlace, MigrateError, MigrationFailed,
-  MigrationNotRecorded, MissingDownSection, MissingEndMarker, MissingUpMarker,
-  NotFailed, OutOfOrder, PlanFault, ReadingApplied, ReadingHistory,
-  RepeatableWithoutTransaction, SameRepeatableNumber, SameTimestamp, TakingLock,
-  TextAfterEndMarker, UnexpectedFolder, UnknownMarker, UpgradingTables,
-  WritingHistory,
+  Connecting, DatabaseFault, DatabaseStepFailed, DownLocked,
+  DownSectionInRepeatable, EmptyDownSection, EmptyUpSection, FileFault,
+  FileNotRead, FileNotText, FolderFault, FolderNotRead, MarkerOutOfPlace,
+  MigrateError, MigrationFailed, MigrationNotRecorded, MissingDownSection,
+  MissingEndMarker, MissingUpMarker, NotFailed, OutOfOrder, PlanFault,
+  ReadingApplied, ReadingHistory, RepeatableWithoutTransaction,
+  SameRepeatableNumber, SameTimestamp, TakingLock, TextAfterEndMarker,
+  UnexpectedFolder, UnknownMarker, UpgradingTables, WritingHistory,
 }
 import dream_migrate/report.{type SharedTimestamp}
 import gleam/int.{to_string}
@@ -161,6 +161,12 @@ fn plan_message(reason: PlanReason) -> String {
       ": is older than the newest applied migration, "
       <> newest_applied
       <> ". Give it a new timestamp, or allow out of order"
+    DownLocked(locked_by:, locked_at:) ->
+      "down is locked on this database (by "
+      <> locked_by
+      <> " at "
+      <> to_rfc3339(locked_at, utc_offset)
+      <> "), so nothing was reverted. Allow locked down to revert anyway, or unlock down"
     NotFailed(migration:) ->
       migration <> " has no failed run to repair, so nothing was written"
     AlreadyRepaired(migration:, repaired_by:, repaired_at:) ->

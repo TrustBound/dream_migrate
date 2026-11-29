@@ -29,7 +29,7 @@ pub fn revert_on(
     settings,
   ))
   case down_plan {
-    NothingToRevert -> Ok(Report(ran: []))
+    NothingToRevert -> Ok(Report(ran: [], down_lock: None))
     RevertMigration(migration:, down:, accepted_changed_file:) ->
       revert_attempt(migration, down, accepted_changed_file)
       |> run_attempt(session, _, migration.transaction)
@@ -55,5 +55,5 @@ fn revert_attempt(
 }
 
 fn report_of(ran: Ran) -> Report {
-  Report(ran: [ran])
+  Report(ran: [ran], down_lock: None)
 }

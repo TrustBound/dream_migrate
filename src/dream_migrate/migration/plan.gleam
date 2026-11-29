@@ -8,7 +8,7 @@ import dream_migrate/database.{
 }
 import dream_migrate/error.{
   type MigrateError, AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied,
-  FileFault, MigrateError, MissingDownSection, OutOfOrder, PlanFault,
+  DownLocked, FileFault, MigrateError, MissingDownSection, OutOfOrder, PlanFault,
 }
 import dream_migrate/error/messages.{migrate_error_to_error}
 import dream_migrate/migration/folder.{
@@ -22,7 +22,7 @@ import gleam/int.{to_string}
 import gleam/list.{any, filter, find, last, map, max, try_each}
 import gleam/option.{type Option, None, Some, from_result, map as map_option}
 import gleam/order.{type Order, Lt}
-import gleam/result.{map_error, replace_error, try}
+import gleam/result.{is_ok, map_error, replace_error, try}
 import gleam/string.{concat, pad_start}
 import gleam/time/calendar.{month_to_int, utc_offset}
 import gleam/time/timestamp.{type Timestamp, compare, to_calendar}
@@ -92,7 +92,8 @@ pub type DownPlan {
 }
 
 /// The plan of down: the newest applied migration. It refuses to run
-/// while a failed migration is not repaired, when the file of that
+/// while a failed migration is not repaired, while down is locked unless
+/// the settings allow it, when the file of that
 /// migration is missing, when it changed and the settings do not accept
 /// changed files, and when the file has no down section.
 pub fn plan_down(
@@ -112,6 +113,7 @@ fn checked_plan_down(
   settings: Settings,
 ) -> Result(DownPlan, MigrateError) {
   use Nil <- try(refuse_blocking_failure(history))
+  use Nil <- try(refuse_locked_down(history, settings))
   case max(applied, by_created_at) {
     Ok(newest) -> plan_revert(newest, folder, settings)
     Error(Nil) -> Ok(NothingToRevert)
@@ -160,9 +162,32 @@ fn down_section(
 
 /// Whether down is locked: the latest lock or unlock row is a lock.
 pub fn is_down_locked(history: List(HistoryRow)) -> Bool {
+  is_ok(locking_row(history))
+}
+
+/// The row that locks down: the latest lock or unlock row, when it is a
+/// lock.
+fn locking_row(history: List(HistoryRow)) -> Result(HistoryRow, Nil) {
   case last(filter(history, is_lock_or_unlock)) {
-    Ok(HistoryRow(action: LockDown, ..)) -> True
-    _ -> False
+    Ok(HistoryRow(action: LockDown, ..) as row) -> Ok(row)
+    _ -> Error(Nil)
+  }
+}
+
+fn refuse_locked_down(
+  history: List(HistoryRow),
+  settings: Settings,
+) -> Result(Nil, MigrateError) {
+  case locking_row(history), settings.allow_locked_down {
+    Ok(row), False ->
+      Error(MigrateError(
+        path: None,
+        reason: PlanFault(DownLocked(
+          locked_by: row.done_by,
+          locked_at: row.started_at,
+        )),
+      ))
+    _, _ -> Ok(Nil)
   }
 }
 
