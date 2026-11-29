@@ -5,10 +5,14 @@ import dream_migrate/error.{
   AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied, FileFault,
   MissingDownSection, PlanFault,
 }
-import dream_migrate/migration.{apply_migrations, revert_migration}
+import dream_migrate/migration.{
+  apply_migrations, revert_migration, validate_migrations,
+}
 import dream_migrate/postgres.{postgres}
-import dream_migrate/report.{Applied, Down, Ran, Report}
-import dream_migrate/settings.{allow_missing_down, folder, settings}
+import dream_migrate/report.{Applied, ChangedFile, Down, Ran, Report, Validation}
+import dream_migrate/settings.{
+  accept_changed_files, allow_missing_down, folder, settings,
+}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, be_some, or_fail_with, should,
 }
@@ -25,6 +29,15 @@ import snippets/revert_app.{revert}
 
 const newest_row_sql =
   "SELECT action || ' ' || outcome || ' ' || migration FROM _migration_history ORDER BY id DESC LIMIT 1"
+
+const accepted_sql =
+  "SELECT action || ' ' || accepted_changed_file::text FROM _migration_history ORDER BY id DESC LIMIT 1"
+
+const colors_hash_sql =
+  "SELECT sha256::text FROM _migrations WHERE name = 'add_widget_colors'"
+
+const change_colors_hash_sql =
+  "UPDATE _migrations SET sha256 = '0000000000000000000000000000000000000000000000000000000000000000' WHERE name = 'add_widget_colors'"
 
 const outcomes_sql = "SELECT outcome FROM _migration_history ORDER BY id"
 
@@ -292,6 +305,159 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected an applied row and a rolled back row")
       }),
     ]),
+    group("a migration whose file changed after it was applied", [
+      it("reverts it when changed files are accepted", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let accepting_settings =
+          settings()
+          |> folder("test/fixtures/runs/order_both")
+          |> accept_changed_files
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        run_setup_sql(config, change_colors_hash_sql)
+
+        // Act
+        let report = revert_migration(postgres(config), accepting_settings)
+
+        // Assert
+        report
+        |> should
+        |> be_ok()
+        |> be_equal(
+          Report(ran: [
+            Ran(
+              migration: "20260102090000-add_widget_colors",
+              action: Down,
+              outcome: Applied,
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected add_widget_colors to be reverted")
+      }),
+      it("logs that the changed file was accepted", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let accepting_settings =
+          settings()
+          |> folder("test/fixtures/runs/order_both")
+          |> accept_changed_files
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        run_setup_sql(config, change_colors_hash_sql)
+        let _reverted = revert_migration(postgres(config), accepting_settings)
+
+        // Act
+        let row = read_texts(config, accepted_sql)
+
+        // Assert
+        row
+        |> should
+        |> be_equal(["down true"])
+        |> or_fail_with("Expected the down row to say the file was accepted")
+      }),
+      it("logs a revert of an unchanged file without the mark", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let accepting_settings =
+          settings()
+          |> folder("test/fixtures/runs/order_both")
+          |> accept_changed_files
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        let _reverted = revert_migration(postgres(config), accepting_settings)
+
+        // Act
+        let row = read_texts(config, accepted_sql)
+
+        // Assert
+        row
+        |> should
+        |> be_equal(["down false"])
+        |> or_fail_with("Expected the down row to have no mark")
+      }),
+      it("applies the file with its new hash on the next run", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let accepting_settings =
+          settings()
+          |> folder("test/fixtures/runs/order_both")
+          |> accept_changed_files
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        run_setup_sql(config, change_colors_hash_sql)
+        let _reverted = revert_migration(postgres(config), accepting_settings)
+        let _applied_again = migrate(config, "test/fixtures/runs/order_both")
+
+        // Act
+        let hash = read_texts(config, colors_hash_sql)
+
+        // Assert
+        hash
+        |> should
+        |> be_equal([
+          "bbe424edb4ab809df1818f137cdfc798bb216635e7120ce765dd4b9a7c824931",
+        ])
+        |> or_fail_with("Expected the hash of the file now")
+      }),
+      it("refuses to migrate it even when changed files are accepted", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let accepting_settings =
+          settings()
+          |> folder("test/fixtures/runs/order_both")
+          |> accept_changed_files
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        run_setup_sql(config, change_colors_hash_sql)
+
+        // Act
+        let report = apply_migrations(postgres(config), accepting_settings)
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_cause()
+        |> extract_reason()
+        |> be_equal(
+          PlanFault(ChangedAfterApplied(
+            applied_sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+            file_sha256: "bbe424edb4ab809df1818f137cdfc798bb216635e7120ce765dd4b9a7c824931",
+          )),
+        )
+        |> or_fail_with("Expected the changed file with both hashes")
+      }),
+      it("reports it in a check even when changed files are accepted", fn() {
+        use config <- with_test_database()
+        // Arrange
+        let accepting_settings =
+          settings()
+          |> folder("test/fixtures/runs/order_both")
+          |> accept_changed_files
+        let _applied = migrate(config, "test/fixtures/runs/order_both")
+        run_setup_sql(config, change_colors_hash_sql)
+
+        // Act
+        let validation =
+          validate_migrations(postgres(config), accepting_settings)
+
+        // Assert
+        validation
+        |> should
+        |> be_ok()
+        |> be_equal(
+          Validation(
+            changed: [
+              ChangedFile(
+                migration: "20260102090000-add_widget_colors",
+                applied_sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+                file_sha256: "bbe424edb4ab809df1818f137cdfc798bb216635e7120ce765dd4b9a7c824931",
+              ),
+            ],
+            missing: [],
+            out_of_order: [],
+            shared_timestamps: [],
+          ),
+        )
+        |> or_fail_with("Expected the changed file in the check")
+      }),
+    ]),
     group("a revert that is refused", [
       it("refuses a migration that has no down section", fn() {
         use config <- with_test_database()
@@ -318,10 +484,7 @@ pub fn tests() -> TestSuite {
         use config <- with_test_database()
         // Arrange
         let _applied = migrate(config, "test/fixtures/runs/order_both")
-        run_setup_sql(
-          config,
-          "UPDATE _migrations SET sha256 = '0000000000000000000000000000000000000000000000000000000000000000' WHERE name = 'add_widget_colors'",
-        )
+        run_setup_sql(config, change_colors_hash_sql)
 
         // Act
         let report = revert(config, "test/fixtures/runs/order_both")
