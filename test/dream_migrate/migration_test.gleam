@@ -57,8 +57,8 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260101090000-create_widgets",
               action: Up,
@@ -99,8 +99,9 @@ pub fn tests() -> TestSuite {
               action: Up,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected the six migrations, in order")
       }),
       it("applies nothing when every migration is applied", fn() {
@@ -115,7 +116,7 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(Report(ran: []))
+        |> be_equal(Report(ran: [], down_lock: None))
         |> or_fail_with("Expected nothing to apply")
       }),
       it("records each applied migration in the history", fn() {
@@ -603,7 +604,7 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(Report(ran: []))
+        |> be_equal(Report(ran: [], down_lock: None))
         |> or_fail_with("Expected nothing to run the second time")
       }),
       it("runs a repeatable file again when it changed", fn() {
@@ -618,15 +619,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "repeatable/1_widget_kinds",
               action: Up,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected the changed file to run")
       }),
       it("keeps what a changed repeatable file wrote", fn() {
@@ -656,7 +658,7 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(Report(ran: []))
+        |> be_equal(Report(ran: [], down_lock: None))
         |> or_fail_with("Expected nothing to run")
       }),
       it(
@@ -772,15 +774,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260101090000-create_widgets",
               action: Up,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected create_widgets to run")
       }),
       it("records that it ran out of order, after which migration", fn() {

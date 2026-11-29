@@ -40,6 +40,11 @@ pub type Database(connection) {
     read_history: fn(connection) -> Result(List(HistoryRow), DatabaseFailure),
     /// Inserts a history row in its own transaction, and gives its id.
     start_run: fn(connection, NewRun) -> Result(Int, DatabaseFailure),
+    /// Inserts a closed lock or unlock row with its reason, in its own
+    /// transaction, and gives who wrote it and when, as the database
+    /// recorded them.
+    write_lock_row: fn(connection, Action, Option(String)) ->
+      Result(LockRow, DatabaseFailure),
     /// Closes a running history row once, in its own transaction.
     finish_run: fn(connection, RunEnd) -> Result(Nil, DatabaseFailure),
     /// Runs the SQL and its bookkeeping in one transaction. On a failure,
@@ -156,6 +161,12 @@ pub type NewRun {
     newest_applied: Option(String),
     accepted_changed_file: Bool,
   )
+}
+
+/// Who wrote a lock or unlock row, and when: `current_user` and the
+/// `started_at` of the row.
+pub type LockRow {
+  LockRow(done_by: String, started_at: Timestamp)
 }
 
 /// How `finish_run` closes the history row `id`.

@@ -2,11 +2,11 @@
 
 import dream_migrate/database.{AppliedMigration, HistoryRow}
 import dream_migrate/error.{
-  AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied, MigrateError,
-  OutOfOrder, PlanFault,
+  AppliedFileMissing, BlockedByFailedRun, ChangedAfterApplied, DownLocked,
+  MigrateError, OutOfOrder, PlanFault,
 }
 import dream_migrate/migration/folder.{Folder, Repeatable}
-import dream_migrate/migration/plan.{UpPlan, is_down_locked, plan_up}
+import dream_migrate/migration/plan.{UpPlan, is_down_locked, plan_down, plan_up}
 import dream_migrate/report.{
   Failed, LockDown, Repair, RolledBack, Running, UnlockDown,
 }
@@ -17,10 +17,12 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/plan_inputs.{
-  add_widget_color, applied_row, create_widgets, history_row, widget_kinds,
+  add_widget_color, applied_row, create_widgets, day_three, history_row,
+  widget_kinds,
 }
 import gleam/option.{None, Some}
 import matchers/extract_cause.{extract_cause}
+import matchers/extract_reason.{extract_reason}
 
 pub fn tests() -> TestSuite {
   describe("the plan of a run", [
@@ -598,6 +600,29 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_false()
         |> or_fail_with("Expected down to be unlocked")
+      }),
+      it("refuses down while it is locked, with who locked it and when", fn() {
+        // Arrange
+        let folder = Folder(migrations: [create_widgets()], repeatables: [])
+        let applied = [applied_row(create_widgets())]
+        let history = [
+          history_row(),
+          HistoryRow(..history_row(), id: 2, action: LockDown, migration: None),
+        ]
+
+        // Act
+        let down_plan = plan_down(folder, applied, history, settings())
+
+        // Assert
+        down_plan
+        |> should
+        |> be_error()
+        |> extract_cause()
+        |> extract_reason()
+        |> be_equal(
+          PlanFault(DownLocked(locked_by: "migrator", locked_at: day_three())),
+        )
+        |> or_fail_with("Expected down to be locked by migrator on day three")
       }),
       it("locks down again after a later lock", fn() {
         // Arrange

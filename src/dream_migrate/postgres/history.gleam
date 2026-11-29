@@ -1,7 +1,8 @@
-//// The rows of `_migration_history`: read them, start a run, close a run.
+//// The rows of `_migration_history`: read them, start a run, write a
+//// lock row, close a run.
 
 import dream_migrate/database.{
-  type HistoryRow, type NewRun, type RunEnd, HistoryRow,
+  type HistoryRow, type LockRow, type NewRun, type RunEnd, HistoryRow, LockRow,
 }
 import dream_migrate/error.{type DatabaseFailure, DatabaseFailure}
 import dream_migrate/postgres/failure.{postgres_error_to_database_failure}
@@ -62,6 +63,27 @@ pub fn start_run(
   |> parameter(bool, run.accepted_changed_file)
   |> one(single(int), connection)
   |> map_error(postgres_error_to_database_failure)
+}
+
+/// Inserts a closed lock or unlock row, and gives who wrote it and when.
+pub fn write_lock_row(
+  connection: Connection,
+  action: Action,
+  reason: Option(String),
+) -> Result(LockRow, DatabaseFailure) {
+  query(
+    "INSERT INTO _migration_history (action, outcome, reason, finished_at) VALUES ($1, 'applied', $2, now()) RETURNING done_by, started_at",
+  )
+  |> parameter(action_codec(), action)
+  |> parameter(nullable(text), reason)
+  |> one(lock_row_reader(), connection)
+  |> map_error(postgres_error_to_database_failure)
+}
+
+fn lock_row_reader() {
+  use done_by <- column(text)
+  use started_at <- column(timestamp_with_time_zone)
+  row(LockRow(done_by:, started_at:))
 }
 
 /// Closes the running history row of `end.id`, once.

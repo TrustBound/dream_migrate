@@ -1,5 +1,6 @@
 //// What a run of Dream Migrate did, and what it found.
 
+import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
 
 /// Applied migrations that share one timestamp, which `_migrations` must
@@ -31,7 +32,17 @@ pub type ChangedFile {
 
 /// What a run did, in order.
 pub type Report {
-  Report(ran: List(Ran))
+  Report(
+    ran: List(Ran),
+    /// The lock or unlock row that the run wrote, if it wrote one.
+    down_lock: Option(LockChange),
+  )
+}
+
+/// A lock or unlock row that a run wrote: `LockDown` or `UnlockDown`,
+/// the database role that wrote it, when, and why.
+pub type LockChange {
+  LockChange(action: Action, by: String, at: Timestamp, reason: Option(String))
 }
 
 /// One migration or repeatable file that a run ran.

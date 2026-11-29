@@ -2,6 +2,7 @@
 //// 100%.
 
 import dream_migrate/check_test
+import dream_migrate/down_lock_test
 import dream_migrate/error_test
 import dream_migrate/migration/file_test
 import dream_migrate/migration/folder_test
@@ -42,6 +43,7 @@ pub fn main() -> Nil {
     steps_test.tests(),
     migration_test.tests(),
     revert_test.tests(),
+    down_lock_test.tests(),
     check_test.tests(),
     plan_test.tests(),
     repair_test.tests(),

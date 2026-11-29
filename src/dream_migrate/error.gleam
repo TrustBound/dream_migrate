@@ -177,6 +177,9 @@ pub type PlanReason {
   /// `newest_applied` is the name of that migration with its timestamp,
   /// for example `20260102090000-add_widget_colors`.
   OutOfOrder(newest_applied: String)
+  /// Down is locked on this database, and the settings do not allow down
+  /// while it is locked. `locked_by` is the database role that locked it.
+  DownLocked(locked_by: String, locked_at: Timestamp)
   /// A repair names a migration whose newest run did not fail.
   NotFailed(migration: String)
   /// A repair names a migration whose failed run is repaired already.

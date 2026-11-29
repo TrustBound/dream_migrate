@@ -31,7 +31,9 @@ import dream_migrate/database.{
   CheckedFacts, Database, HistoryReadFailed,
 }
 import dream_migrate/postgres/applied.{read_applied}
-import dream_migrate/postgres/history.{finish_run, read_history, start_run}
+import dream_migrate/postgres/history.{
+  finish_run, read_history, start_run, write_lock_row,
+}
 import dream_migrate/postgres/lock.{with_locked_connection}
 import dream_migrate/postgres/steps.{run_in_transaction, run_without_transaction}
 import dream_migrate/postgres/tables.{upgrade_tables}
@@ -75,6 +77,7 @@ pub fn postgres(config: Config) -> Database(Connection) {
     read_applied:,
     read_history:,
     start_run:,
+    write_lock_row:,
     finish_run:,
     run_in_transaction:,
     run_without_transaction:,

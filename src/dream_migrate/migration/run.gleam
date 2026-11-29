@@ -5,7 +5,7 @@
 import dream_errors.{type Error}
 import dream_migrate/database.{
   type AppliedMigration, type Bookkeeping, type Database, type HistoryRow,
-  type NewRun, type Step, type StepFailure, type UpgradeFailure,
+  type LockRow, type NewRun, type Step, type StepFailure, type UpgradeFailure,
   BookkeepingFailed, InsertApplied, NewRun, NoBookkeeping, RunEnd, SectionFailed,
   SharedTimestamps, Step, UpgradeFailed,
 }
@@ -22,17 +22,18 @@ import dream_migrate/migration/folder.{
   type Folder, type Migration, type Repeatable, read_folder,
 }
 import dream_migrate/migration/plan.{
-  type UpPlan, newest_applied_name, plan_up, repeatable_history_name,
+  type UpPlan, is_down_locked, newest_applied_name, plan_up,
+  repeatable_history_name,
 }
 import dream_migrate/migration/settle.{settled_outcome}
 import dream_migrate/report.{
-  type Action, type Outcome, type Ran, type Report, Applied, Failed, Ran, Report,
-  RolledBack, Running, Up,
+  type Action, type LockChange, type Outcome, type Ran, type Report, Applied,
+  Failed, LockChange, LockDown, Ran, Report, RolledBack, Running, Up,
 }
 import dream_migrate/settings.{type Settings}
 import gleam/list.{append, contains, filter, try_each, try_map}
 import gleam/option.{type Option, None, Some, is_some}
-import gleam/result.{map_error, replace, try}
+import gleam/result.{map, map_error, replace, try}
 
 /// The database and the locked connection of a run.
 pub type Session(connection) {
@@ -46,6 +47,7 @@ pub fn apply_on(
   settings: Settings,
 ) -> Result(Report, Error(MigrateError)) {
   use state <- try(prepare_run(session, settings))
+  use down_lock <- try(lock_down_once(session, state.history, settings))
   use up_plan <- try(plan_up(
     state.folder,
     state.applied,
@@ -62,7 +64,41 @@ pub fn apply_on(
   use repeatables_ran <- try(
     try_map(up_plan.repeatables, apply_repeatable(session, _)),
   )
-  Ok(Report(ran: append(migrations_ran, repeatables_ran)))
+  Ok(Report(ran: append(migrations_ran, repeatables_ran), down_lock:))
+}
+
+/// With `lock_down`, writes a lock row when down is not locked yet, and
+/// gives it. It runs at the start of the run, before the plan and any
+/// migration.
+fn lock_down_once(
+  session: Session(connection),
+  history: List(HistoryRow),
+  settings: Settings,
+) -> Result(Option(LockChange), Error(MigrateError)) {
+  case settings.lock_down && !is_down_locked(history) {
+    True -> write_lock_row(session, LockDown, None) |> map(Some)
+    False -> Ok(None)
+  }
+}
+
+/// Writes a closed lock or unlock row, with `reason`, and gives who wrote
+/// it and when, as the database recorded them.
+pub fn write_lock_row(
+  session: Session(connection),
+  action: Action,
+  reason: Option(String),
+) -> Result(LockChange, Error(MigrateError)) {
+  session.database.write_lock_row(session.connection, action, reason)
+  |> map_error(step_error(WritingHistory))
+  |> map(lock_change(_, action, reason))
+}
+
+fn lock_change(
+  lock_row: LockRow,
+  action: Action,
+  reason: Option(String),
+) -> LockChange {
+  LockChange(action:, by: lock_row.done_by, at: lock_row.started_at, reason:)
 }
 
 /// The folder and the records of the database that a run plans from.

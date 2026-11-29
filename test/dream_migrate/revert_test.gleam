@@ -20,6 +20,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/database_rows.{read_texts, run_setup_sql}
 import fixtures/test_database.{with_test_database}
+import gleam/option.{None}
 import matchers/extract_cause.{extract_cause}
 import matchers/extract_database_failure.{extract_database_failure}
 import matchers/extract_reason.{extract_reason}
@@ -64,15 +65,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260102090000-add_widget_colors",
               action: Down,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected add_widget_colors to be reverted")
       }),
       it("undoes what the migration did", fn() {
@@ -133,15 +135,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260101090000-create_widgets",
               action: Down,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected create_widgets to be reverted")
       }),
       it("reverts nothing when no migration is applied", fn() {
@@ -155,7 +158,7 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(Report(ran: []))
+        |> be_equal(Report(ran: [], down_lock: None))
         |> or_fail_with("Expected nothing to revert")
       }),
     ]),
@@ -172,15 +175,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260102090000-index_widgets",
               action: Down,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected index_widgets to be reverted")
       }),
       it("undoes what the migration did", fn() {
@@ -242,15 +246,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260101090000-create_widget_kinds",
               action: Down,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected only create_widget_kinds to be reverted")
       }),
     ]),
@@ -323,15 +328,16 @@ pub fn tests() -> TestSuite {
         report
         |> should
         |> be_ok()
-        |> be_equal(
-          Report(ran: [
+        |> be_equal(Report(
+          ran: [
             Ran(
               migration: "20260102090000-add_widget_colors",
               action: Down,
               outcome: Applied,
             ),
-          ]),
-        )
+          ],
+          down_lock: None,
+        ))
         |> or_fail_with("Expected add_widget_colors to be reverted")
       }),
       it("logs that the changed file was accepted", fn() {

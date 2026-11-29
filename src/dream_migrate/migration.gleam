@@ -1,5 +1,5 @@
-//// Runs migrations: apply them, revert the newest one, repair a failed
-//// one, and check them.
+//// Runs migrations: apply them, revert the newest one, unlock down,
+//// repair a failed one, and check them.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -29,6 +29,7 @@ import dream_migrate/error/messages.{locked_connection_error}
 import dream_migrate/migration/repair.{repair_on}
 import dream_migrate/migration/revert.{revert_on}
 import dream_migrate/migration/run.{Session, apply_on}
+import dream_migrate/migration/unlock.{unlock_on}
 import dream_migrate/migration/validate.{check_migrations}
 import dream_migrate/report.{type Report, type Validation}
 import dream_migrate/settings.{type Settings}
@@ -38,7 +39,10 @@ import gleam/result.{replace}
 /// Applies every pending migration of the folder of `settings`, in
 /// order, each in its own transaction unless its file says otherwise. The
 /// run holds one connection and the migration lock. It stops at the first
-/// migration that fails, and gives what ran.
+/// migration that fails, and gives what ran. With the `lock_down` setting,
+/// the run locks down at its start, before any migration and whatever
+/// they do, when down is not locked yet. The Report of that run gives the
+/// lock row.
 ///
 /// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -77,7 +81,8 @@ pub fn apply_migrations(
 /// from `_migrations`, and logs the run as a down row. Repeatable files
 /// are never reverted. It refuses while a failed migration is not
 /// repaired, when the file is missing, when the file has no down section,
-/// and when the file changed after it was applied. With
+/// while down is locked unless the settings allow locked down, and when
+/// the file changed after it was applied. With
 /// `accept_changed_files` it runs a changed file, and its down row says
 /// so. It reverts nothing when no migration is applied.
 ///
@@ -152,6 +157,48 @@ pub fn repair_migration(
   database.with_locked_connection(settings, run)
   |> locked_result
   |> replace(Nil)
+}
+
+/// Unlocks down on this database. It writes one closed unlock row with
+/// `reason` when down is locked, and the Report gives it: who wrote it,
+/// as the database recorded, and when. It writes nothing when down is not
+/// locked, and the Report has no lock change. Down is locked by a run of
+/// `apply_migrations` with the `lock_down` setting, and the next such run
+/// locks it again.
+///
+/// ### Unlock down on a restored copy <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/unlock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/migration.{unlock_down}
+/// import dream_migrate/postgres.{postgres}
+/// import dream_migrate/report.{type Report}
+/// import dream_migrate/settings.{settings}
+/// import dream_postgres/config.{type Config}
+/// import gleam/option.{Some}
+///
+/// /// Unlocks down on a copy of production that was restored for staging.
+/// pub fn unlock_staging_copy(
+///   config: Config,
+/// ) -> Result(Report, Error(MigrateError)) {
+///   unlock_down(
+///     postgres(config),
+///     settings(),
+///     reason: Some("staging copy of production"),
+///   )
+/// }
+/// ```
+pub fn unlock_down(
+  database: Database(connection),
+  settings: Settings,
+  reason reason: Option(String),
+) -> Result(Report, Error(MigrateError)) {
+  let run = fn(connection) {
+    unlock_on(Session(database:, connection:), reason)
+  }
+  database.with_locked_connection(settings, run)
+  |> locked_result
 }
 
 /// Checks the folder of `settings` against the database, and finds every
