@@ -20,6 +20,7 @@ import matchers/extract_sql_state.{extract_sql_state}
 import snippets/app_database.{app_database}
 import snippets/app_settings.{app_settings}
 import snippets/client_deadline_settings.{client_deadline_settings}
+import snippets/command_settings.{command_settings}
 import snippets/emergency_settings.{
   forward_only_settings, hotfix_settings, revert_settings,
 }
@@ -148,6 +149,18 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("choosing settings", [
+      it("shows the command of the app in the hints", fn() {
+        // Act
+        let chosen = command_settings()
+
+        // Assert
+        chosen
+        |> should
+        |> be_equal(
+          Settings(..settings(), command: Some("gleam run -m proxy/migrate --")),
+        )
+        |> or_fail_with("Expected the command of proxy")
+      }),
       it("keeps the folder and the timeouts of an app", fn() {
         // Act
         let chosen = app_settings()
@@ -165,6 +178,7 @@ pub fn tests() -> TestSuite {
           allow_locked_down: False,
           lock_down: False,
           allow_missing_down: False,
+          command: None,
         ))
         |> or_fail_with("Expected the settings of app_settings")
       }),
@@ -185,6 +199,7 @@ pub fn tests() -> TestSuite {
           allow_locked_down: False,
           lock_down: True,
           allow_missing_down: False,
+          command: None,
         ))
         |> or_fail_with("Expected the settings of production_settings")
       }),
@@ -205,6 +220,7 @@ pub fn tests() -> TestSuite {
           allow_locked_down: False,
           lock_down: False,
           allow_missing_down: False,
+          command: None,
         ))
         |> or_fail_with("Expected the settings of hotfix_settings")
       }),
@@ -225,6 +241,7 @@ pub fn tests() -> TestSuite {
           allow_locked_down: True,
           lock_down: False,
           allow_missing_down: False,
+          command: None,
         ))
         |> or_fail_with("Expected the settings of revert_settings")
       }),
@@ -245,6 +262,7 @@ pub fn tests() -> TestSuite {
           allow_locked_down: False,
           lock_down: False,
           allow_missing_down: True,
+          command: None,
         ))
         |> or_fail_with("Expected the settings of forward_only_settings")
       }),

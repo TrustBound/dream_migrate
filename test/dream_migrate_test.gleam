@@ -2,6 +2,8 @@
 //// 100%.
 
 import dream_migrate/check_test
+import dream_migrate/cli/arguments_test
+import dream_migrate/cli/messages_test
 import dream_migrate/down_lock_test
 import dream_migrate/error_test
 import dream_migrate/migration/create_test
@@ -55,6 +57,8 @@ pub fn main() -> Nil {
     create_test.tests(),
     status_test.tests(),
     json_test.tests(),
+    arguments_test.tests(),
+    messages_test.tests(),
     snippets_test.tests(),
   ])
   |> progress_reporter(progress.new())

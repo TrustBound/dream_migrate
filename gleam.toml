@@ -10,6 +10,7 @@ internal_modules = [
     "dream_migrate/error/*",
     "dream_migrate/postgres/*",
     "dream_migrate/status/*",
+    "dream_migrate/cli/*",
 ]
 links = [
     { title = "Documentation", href = "https://hexdocs.pm/dream_migrate" },
