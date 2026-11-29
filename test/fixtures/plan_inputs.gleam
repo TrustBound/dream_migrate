@@ -98,3 +98,14 @@ pub fn history_row() -> HistoryRow {
     settled_by_next_run: False,
   )
 }
+
+/// A history row as the database gives it back with every time set to
+/// 1970-01-01: `history_row()` as user `dream`.
+pub fn stored_row() -> HistoryRow {
+  HistoryRow(
+    ..history_row(),
+    started_at: from_unix_seconds(0),
+    finished_at: Some(from_unix_seconds(0)),
+    done_by: "dream",
+  )
+}
