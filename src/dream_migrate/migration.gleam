@@ -1,4 +1,5 @@
-//// Runs migrations: apply them, repair a failed one, and check them.
+//// Runs migrations: apply them, revert the newest one, repair a failed
+//// one, and check them.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -26,6 +27,7 @@ import dream_migrate/database.{type Database, type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/error/messages.{locked_connection_error}
 import dream_migrate/migration/repair.{repair_on}
+import dream_migrate/migration/revert.{revert_on}
 import dream_migrate/migration/run.{Session, apply_on}
 import dream_migrate/migration/validate.{check_migrations}
 import dream_migrate/report.{type Report, type Validation}
@@ -64,6 +66,45 @@ pub fn apply_migrations(
 ) -> Result(Report, Error(MigrateError)) {
   let run = fn(connection) {
     apply_on(Session(database:, connection:), settings)
+  }
+  database.with_locked_connection(settings, run)
+  |> locked_result
+}
+
+/// Reverts the newest applied migration of the folder of `settings`. It
+/// runs the down section of the file by the same path as its up section,
+/// inside a transaction or outside one, removes the row of the migration
+/// from `_migrations`, and logs the run as a down row. Repeatable files
+/// are never reverted. It refuses while a failed migration is not
+/// repaired, when the file is missing or changed, and when the file has
+/// no down section. It reverts nothing when no migration is applied.
+///
+/// ### Revert the newest migration of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/revert_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_errors.{type Error}
+/// import dream_migrate/error.{type MigrateError}
+/// import dream_migrate/migration.{revert_migration}
+/// import dream_migrate/postgres.{postgres}
+/// import dream_migrate/report.{type Report}
+/// import dream_migrate/settings.{folder, settings}
+/// import dream_postgres/config.{type Config}
+///
+/// /// Reverts the newest applied migration of the folder `migrations` on the
+/// /// database of `config`.
+/// pub fn revert(
+///   config: Config,
+///   migrations: String,
+/// ) -> Result(Report, Error(MigrateError)) {
+///   revert_migration(postgres(config), settings() |> folder(migrations))
+/// }
+/// ```
+pub fn revert_migration(
+  database: Database(connection),
+  settings: Settings,
+) -> Result(Report, Error(MigrateError)) {
+  let run = fn(connection) {
+    revert_on(Session(database:, connection:), settings)
   }
   database.with_locked_connection(settings, run)
   |> locked_result
