@@ -12,10 +12,10 @@ import dream_test/matchers.{
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
-import dream_test/vm.{Halted, VmOutcome}
+import dream_test/vm.{Halted, NoReport, VmOutcome}
 import fixtures/command_line.{
   CommandLineRun, run_app_main_in_new_beam, run_app_migrate_in_new_beam,
-  run_guide_in_new_beam, run_guide_in_project,
+  run_guide_in_new_beam, run_guide_in_project, run_other_language_in_new_beam,
 }
 import fixtures/failed_migration.{failed_migration}
 import fixtures/session_probe.{empty_run}
@@ -297,6 +297,54 @@ pub fn tests() -> TestSuite {
           stderr: "error: no command given\nhint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create\n",
         ))
         |> or_fail_with("Expected the error on stderr and exit code 1")
+      }),
+    ]),
+    group("the migration module of an app in another language", [
+      it(
+        "prints the error to stderr and exits 1 when DATABASE_URL is not set",
+        fn() {
+          // Act
+          let outcome = run_other_language_in_new_beam(["status"], [])
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(
+            Error(NoReport(
+              exit_code: 1,
+              stdout: "",
+              stderr: "error: Required environment variable not set: DATABASE_URL\n",
+            )),
+          )
+          |> or_fail_with("Expected the error on stderr and exit code 1")
+        },
+      ),
+      it("shows the status of the database that DATABASE_URL names", fn() {
+        use database_name <- with_named_test_database()
+        // Arrange
+        let database_url =
+          "postgresql://dream:dream@localhost:5436/"
+          <> database_name
+          <> "?sslmode=disable"
+
+        // Act
+        let outcome =
+          run_other_language_in_new_beam(["status"], [
+            #("DATABASE_URL", database_url),
+          ])
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(
+          Ok(VmOutcome(
+            ending: Halted,
+            exit_code: 0,
+            stdout: "applied: 0, pending: 1, changed: 0, missing: 0, failed: 0\n\npending:\n  20260101090000-create_users\n\nblocked by: nothing\ndown: unlocked\n",
+            stderr: "",
+          )),
+        )
+        |> or_fail_with("Expected the status on stdout and exit code 0")
       }),
     ]),
     group("the output that the guide shows", [

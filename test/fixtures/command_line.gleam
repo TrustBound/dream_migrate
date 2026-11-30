@@ -4,11 +4,14 @@
 import dream_migrate/cli.{run_command_line}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, folder, settings}
-import dream_test/vm.{type VmOutcome, arguments, directory, format_error}
+import dream_test/vm.{
+  type VmError, type VmOutcome, arguments, directory, environment, format_error,
+}
 import fixtures/test_database.{server_config}
 import gleam/result.{map_error}
 import snippets/app_main
 import snippets/app_migrate
+import snippets/other_language_migrate
 
 /// The database and the migration folder of a run of the command line.
 /// It holds only data, so it can go to the new BEAM.
@@ -88,6 +91,29 @@ pub fn run_app_main_in_new_beam(
   |> arguments(command)
   |> vm.run(main: run_app_main, input: Nil)
   |> map_error(format_error)
+}
+
+/// The folder of the guide for an app in another language: its
+/// `gleam.toml` and its `priv/migrations`.
+pub const other_language_folder = "test/fixtures/apps_in_other_languages"
+
+/// Runs in the new BEAM: the main of the module for an app in another
+/// language.
+pub fn run_other_language_migrate(_input: Nil) -> Nil {
+  other_language_migrate.main()
+}
+
+/// Runs the module for an app in another language with `command` in a new
+/// BEAM, in `other_language_folder`, with the environment `variables`.
+pub fn run_other_language_in_new_beam(
+  command: List(String),
+  variables: List(#(String, String)),
+) -> Result(VmOutcome, VmError) {
+  vm.new()
+  |> arguments(command)
+  |> environment(variables)
+  |> directory(other_language_folder)
+  |> vm.run(main: run_other_language_migrate, input: Nil)
 }
 
 /// Runs the command line as the guide sets it up, with `command`, in a new

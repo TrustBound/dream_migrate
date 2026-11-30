@@ -142,6 +142,7 @@ gleam add dream_migrate
 ## Guides
 
 - [Running migrations](docs/guides/running-migrations.md): from a first migration to tested code: the migration module, files inside or outside a transaction, repeatable files, the three rules for data, repair, the down lock, and the move from cigogne.
+- [Using Dream Migrate with an app in another language](docs/guides/apps-in-other-languages.md): a small Gleam project next to a Rails, Go or Node app that runs its migrations, on a laptop and in a deploy image that has only Erlang.
 
 ## Requirements
 

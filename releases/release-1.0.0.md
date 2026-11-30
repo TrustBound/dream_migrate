@@ -67,7 +67,7 @@ A file named `{timestamp}-{name}.sql` has an up section, a down section, and an 
 
 ## Testing
 
-- 458 tests, 0 failed, 100.0% line coverage (1115/1115 lines). The run took 36.1 seconds. Mode: one `gleam test` with line coverage on, against PostgreSQL 16.16 in Docker. Machine: Apple M1 Max, 10 cores, 64 GB, macOS 26.5.1, OTP 29, Gleam 1.19.2
+- 460 tests, 0 failed, 100.0% line coverage (1115/1115 lines). The run took 36.1 seconds. Mode: one `gleam test` with line coverage on, against PostgreSQL 16.16 in Docker. Machine: Apple M1 Max, 10 cores, 64 GB, macOS 26.5.1, OTP 29, Gleam 1.19.2
 - The tests run the command line in a new BEAM, so the exit codes and the lines that end the program count toward the coverage
 - The tests prove lock contention, a killed run, a file outside a transaction and the split hint against the real server
 - The tests also run each code block of the README, the guide and the doc comments
@@ -83,6 +83,7 @@ gleam add dream_migrate
 - [dream_migrate](https://hexdocs.pm/dream_migrate) - v1.0.0
 - [README](https://github.com/TrustBound/dream_migrate/blob/main/README.md)
 - [Running migrations](https://github.com/TrustBound/dream_migrate/blob/main/docs/guides/running-migrations.md)
+- [Using Dream Migrate with an app in another language](https://github.com/TrustBound/dream_migrate/blob/main/docs/guides/apps-in-other-languages.md)
 - [Changelog](https://github.com/TrustBound/dream_migrate/blob/main/CHANGELOG.md)
 
 ## Community
