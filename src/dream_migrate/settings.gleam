@@ -2,7 +2,7 @@
 //// with the setters in a pipe. An on/off setter takes no value: calling it
 //// turns the setting on.
 ////
-//// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_migrate/settings.{
@@ -53,7 +53,7 @@ pub type Settings {
 /// The default settings: the folder `priv/migrations`, a lock timeout of
 /// 60 seconds, no statement timeout, and every on/off setting off. No command is set for the hints.
 ///
-/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -86,7 +86,7 @@ pub fn settings() -> Settings {
 
 /// Reads migrations from the folder at `path`.
 ///
-/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -110,7 +110,7 @@ pub fn folder(current: Settings, path: String) -> Settings {
 
 /// Waits at most `milliseconds` for a lock before giving up.
 ///
-/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -138,7 +138,7 @@ pub fn lock_timeout_milliseconds(
 /// Stops a statement that runs longer than `milliseconds`. `0` means no
 /// limit.
 ///
-/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -166,7 +166,7 @@ pub fn statement_timeout_milliseconds(
 /// Runs a pending migration that is older than the newest applied one. Its
 /// history row records that it ran out of order.
 ///
-/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -202,7 +202,7 @@ pub fn allow_out_of_order(current: Settings) -> Settings {
 /// Lets down revert a migration whose file changed after it was applied.
 /// Applying and validating always refuse a changed file.
 ///
-/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -237,7 +237,7 @@ pub fn accept_changed_files(current: Settings) -> Settings {
 
 /// Lets down run while down is locked. Down stays locked after it.
 ///
-/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -273,7 +273,7 @@ pub fn allow_locked_down(current: Settings) -> Settings {
 /// Reads a migration file that has no down section. Such a migration
 /// cannot be reverted.
 ///
-/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for the rare cases <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/emergency_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
@@ -310,7 +310,7 @@ pub fn allow_missing_down(current: Settings) -> Settings {
 /// `gleam run -m proxy/migrate --`. The hints of the command line show it,
 /// so that each hint is a command to copy.
 ///
-/// ### Settings for the command line <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/command_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Settings for the command line <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/command_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/settings.{type Settings, command, settings}

@@ -1,7 +1,7 @@
 //// PostgreSQL for Dream Migrate: the database functions that the core
 //// runs, on one held connection with the migration lock.
 ////
-//// ### The database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_database.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### The database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_database.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_migrate/database.{type Database}
@@ -48,7 +48,7 @@ import dream_postgres/pool.{type Connection}
 /// timeout of `config`. Most migrations want `NoTimeout`, because
 /// dream_postgres stops a query after 5 seconds by default.
 ///
-/// ### The database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_database.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_database.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/database.{type Database}

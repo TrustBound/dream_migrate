@@ -1,7 +1,7 @@
 //// Runs migrations: apply them, revert the newest one, lock down and
 //// unlock down, repair a failed one, check them, and create a new one.
 ////
-//// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_errors.{type Error}
@@ -44,7 +44,7 @@ import gleam/time/timestamp.{system_time}
 /// run holds one connection and the migration lock. It stops at the first
 /// migration that fails, and gives what ran.
 ///
-/// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -86,7 +86,7 @@ pub fn apply_migrations(
 /// `accept_changed_files` it runs a changed file, and its down row says
 /// so. It reverts nothing when no migration is applied.
 ///
-/// ### Revert the newest migration of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/revert_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Revert the newest migration of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/revert_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -123,7 +123,7 @@ pub fn revert_migration(
 /// tries the migration again. It refuses a migration whose newest run did
 /// not fail, and one that is repaired already.
 ///
-/// ### Repair a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/repair_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Repair a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/repair_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -165,7 +165,7 @@ pub fn repair_migration(
 /// database recorded, and when. It writes nothing when down is locked
 /// already, and the Report has no lock change. `unlock_down` unlocks it.
 ///
-/// ### Lock down a production database <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/lock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Lock down a production database <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/lock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -198,7 +198,7 @@ pub fn lock_down(
 /// locked, and the Report has no lock change. `lock_down` locks it
 /// again.
 ///
-/// ### Unlock down on a restored copy <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/unlock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Unlock down on a restored copy <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/unlock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -240,7 +240,7 @@ pub fn unlock_down(
 /// the tables, so it is safe on a database that cigogne or a script used.
 /// It gives an error only when it cannot run.
 ///
-/// ### Check the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/check_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/check_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -275,7 +275,7 @@ pub fn validate_migrations(
 /// underscores. It never overwrites a file, and it needs the folder to
 /// exist.
 ///
-/// ### Create a migration file <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/create_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Create a migration file <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/create_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}

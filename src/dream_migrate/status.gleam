@@ -2,7 +2,7 @@
 //// repeatable file, in the order that they run, the failed migration that
 //// blocks runs, and the down lock. A status only reads.
 ////
-//// ### Show the status of the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/status_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Show the status of the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/status_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_errors.{type Error}
@@ -118,7 +118,7 @@ pub type DownLock {
 /// Gives the status of the folder of `settings` against the database. It
 /// holds the migration lock, reads only, and never upgrades the tables.
 ///
-/// ### Show the status of the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/status_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show the status of the migrations of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/status_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
