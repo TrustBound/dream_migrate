@@ -1,0 +1,2 @@
+error: blocked by a failed migration: 20260102090000-index_widget_parts (history row 2) ran outside a transaction and may be half applied. Fix the database, then repair the migration
+hint: gleam run -m app/migrate -- repair 20260102090000-index_widget_parts --reason "..."

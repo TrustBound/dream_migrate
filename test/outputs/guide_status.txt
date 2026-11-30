@@ -1,0 +1,2 @@
+applied: 2, pending: 0, changed: 0, missing: 0, failed: 0
+down: unlocked

@@ -3,7 +3,7 @@
 //// ends the program with its exit code: 0 on success, 1 on any refusal or
 //// failure.
 ////
-//// ### The main of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### The main of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_migrate/cli.{run_command_line}
@@ -29,7 +29,7 @@ import gleam/list.{each}
 /// error to stderr, then ends the program with exit code 0 on success and
 /// 1 on any refusal or failure. It does not return.
 ///
-/// ### The main of an app <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/app_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The main of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_migrate/cli.{run_command_line}

@@ -1,0 +1,3 @@
+applied 20260101090000-create_widgets
+applied 20260102090000-index_widgets
+applied: 2, pending: 0

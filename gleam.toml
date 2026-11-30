@@ -1,5 +1,5 @@
 name = "dream_migrate"
-version = "0.1.0"
+version = "1.0.0"
 description = "Database migrations for Gleam that never record a broken migration as applied"
 licences = ["MIT"]
 gleam = ">= 1.19.2"

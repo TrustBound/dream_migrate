@@ -6,7 +6,7 @@
 //// be read. The `MigrateError` cause keeps the path and the exact reason.
 //// The accessors of this module read the details in one call:
 ////
-//// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_errors.{type Error}
@@ -218,7 +218,7 @@ pub type DatabaseReason {
 /// The path of the migration file, or of the migration folder, that the
 /// error belongs to. `None` for an error that has no cause.
 ///
-/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -247,7 +247,7 @@ fn error_path(error: MigrateError) -> Option(String) {
 /// The line of the migration file where the fault is, counted from 1, for
 /// a file that breaks the file format. `None` for every other error.
 ///
-/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -292,7 +292,7 @@ fn file_reason_line(reason: FileReason) -> Option(Int) {
 /// What the database said, for a migration or a step of a run that the
 /// database refused. `None` for every other error.
 ///
-/// ### Read the SQLSTATE of a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failed_sql_state.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the SQLSTATE of a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/failed_sql_state.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -345,7 +345,7 @@ const split_hint_text =
 /// fails with SQLSTATE 25001. The hint says to put each statement in its
 /// own file. `None` for every other error.
 ///
-/// ### Show the split hint with the message <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failure_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show the split hint with the message <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/failure_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error, message}

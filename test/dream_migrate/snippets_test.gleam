@@ -8,14 +8,20 @@ import dream_migrate/error.{
 }
 import dream_migrate/settings.{Settings, settings}
 import dream_test/matchers.{
-  be_equal, be_error, be_none, be_some, or_fail_with, should,
+  be_equal, be_error, be_none, be_some, match_snapshot, or_fail_with, should,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import dream_test/vm.{Halted, VmOutcome}
-import fixtures/command_line.{run_app_main_in_new_beam}
+import fixtures/command_line.{
+  CommandLineRun, run_app_main_in_new_beam, run_app_migrate_in_new_beam,
+  run_guide_in_new_beam, run_guide_in_project,
+}
 import fixtures/failed_migration.{failed_migration}
 import fixtures/session_probe.{empty_run}
+import fixtures/test_database.{
+  server_config, with_named_test_database, with_test_database,
+}
 import gleam/option.{None, Some}
 import gleam/result.{try}
 import matchers/be_connect_failed.{be_connect_failed}
@@ -26,9 +32,11 @@ import snippets/command_settings.{command_settings}
 import snippets/emergency_settings.{
   forward_only_settings, hotfix_settings, revert_settings,
 }
+import snippets/every_migration_applies.{every_migration_applies}
 import snippets/failed_sql_state.{failed_sql_state}
 import snippets/failure_text.{failure_text}
 import snippets/fault_location.{fault_location}
+import snippets/migrate_app.{migrate}
 
 pub fn tests() -> TestSuite {
   describe("the code of the docs", [
@@ -274,5 +282,99 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected the error on stderr and exit code 1")
       }),
     ]),
+    group("the migration module of an app", [
+      it("prints an error to stderr and exits 1 when no command is given", fn() {
+        // Act
+        use outcome <- try(run_app_migrate_in_new_beam([]))
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(VmOutcome(
+          ending: Halted,
+          exit_code: 1,
+          stdout: "",
+          stderr: "error: no command given\nhint: commands: migrate, status, validate, down, lock-down, unlock-down, repair, create\n",
+        ))
+        |> or_fail_with("Expected the error on stderr and exit code 1")
+      }),
+    ]),
+    group("the output that the guide shows", [
+      it("prints each applied migration and the counts after migrate", fn() {
+        use database_name <- with_named_test_database()
+        // Arrange
+        let guide_run = CommandLineRun(database_name:, folder: guide_folder)
+
+        // Act
+        use outcome <- try(run_guide_in_new_beam(["migrate"], guide_run))
+
+        // Assert
+        outcome.stdout
+        |> should
+        |> match_snapshot("test/outputs/guide_migrate.txt")
+        |> or_fail_with("Expected the migrate output of the guide")
+      }),
+      it("prints the counts and the down lock for status", fn() {
+        use database_name <- with_named_test_database()
+        // Arrange
+        let _applied = migrate(server_config(database_name), guide_folder)
+        let guide_run = CommandLineRun(database_name:, folder: guide_folder)
+
+        // Act
+        use outcome <- try(run_guide_in_new_beam(["status"], guide_run))
+
+        // Assert
+        outcome.stdout
+        |> should
+        |> match_snapshot("test/outputs/guide_status.txt")
+        |> or_fail_with("Expected the status output of the guide")
+      }),
+      it(
+        "tells to split a file outside a transaction with two statements",
+        fn() {
+          use database_name <- with_named_test_database()
+          // Act
+          use outcome <- try(run_guide_in_project(
+            ["migrate"],
+            database_name,
+            "test/fixtures/split_hint_app",
+          ))
+
+          // Assert
+          outcome.stderr
+          |> should
+          |> match_snapshot("test/outputs/guide_split_hint.txt")
+          |> or_fail_with("Expected the split hint of the guide")
+        },
+      ),
+      it(
+        "names the failed migration that blocks the run, and how to repair it",
+        fn() {
+          use database_name <- with_named_test_database()
+          // Arrange
+          let migrations = "test/fixtures/runs/failing_index"
+          let _failed = migrate(server_config(database_name), migrations)
+          let guide_run = CommandLineRun(database_name:, folder: migrations)
+
+          // Act
+          use outcome <- try(run_guide_in_new_beam(["migrate"], guide_run))
+
+          // Assert
+          outcome.stderr
+          |> should
+          |> match_snapshot("test/outputs/guide_blocked.txt")
+          |> or_fail_with("Expected the blocked run of the guide")
+        },
+      ),
+    ]),
+    group("a test of the migrations of an app", [
+      it("applies every migration to an empty database", fn() {
+        use config <- with_test_database()
+        every_migration_applies(config, guide_folder)
+      }),
+    ]),
   ])
 }
+
+/// The migrations that the guide shows.
+const guide_folder = "test/fixtures/runs/crash"
