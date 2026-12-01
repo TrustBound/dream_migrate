@@ -281,7 +281,7 @@ fn repeatable_sql(
   }
 }
 
-/// Reads and parses a file, and gives its sections and its sha256.
+/// Reads and parses a file, then gives its sections with its sha256.
 fn read_migration_file(
   path: String,
 ) -> Result(#(MigrationFile, String), MigrateError) {

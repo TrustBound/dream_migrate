@@ -1,4 +1,4 @@
-//// The status of the migrations: the state of each migration and
+//// The status of the migrations: the state of each migration or
 //// repeatable file, in the order that they run, the failed migration that
 //// blocks runs, and the down lock. A status only reads.
 ////

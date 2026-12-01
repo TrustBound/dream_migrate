@@ -140,12 +140,12 @@ pub type FolderReason {
   FileNotWritten(reason: String)
   /// The file is not UTF-8 text.
   FileNotText
-  /// The name of a migration file is not a timestamp, a hyphen and a name
-  /// of lowercase letters, digits and underscores, ending in `.sql`, for
-  /// example `20260101090000-create_widgets.sql`. The
+  /// The name of a migration file is not a timestamp, a hyphen, then a
+  /// name of lowercase letters, digits and underscores, ending in `.sql`,
+  /// for example `20260101090000-create_widgets.sql`. The
   /// timestamp is a real UTC date and time, written `YYYYMMDDHHMMSS`.
   BadMigrationName
-  /// The name of a repeatable file is not a number, an underscore and a
+  /// The name of a repeatable file is not a number, an underscore, then a
   /// name of lowercase letters, digits and underscores, ending in `.sql`,
   /// for example `1_widget_kinds.sql`.
   BadRepeatableName

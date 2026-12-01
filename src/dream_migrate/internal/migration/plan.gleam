@@ -92,10 +92,10 @@ pub type DownPlan {
 }
 
 /// The plan of down: the newest applied migration. It refuses to run
-/// while a failed migration is not repaired, while down is locked unless
-/// the settings allow it, when the file of that
-/// migration is missing, when it changed and the settings do not accept
-/// changed files, and when the file has no down section.
+/// while a failed migration is not repaired, or while down is locked
+/// unless the settings allow it. It also refuses when the file of that
+/// migration is missing, when it changed while the settings do not accept
+/// changed files, or when the file has no down section.
 pub fn plan_down(
   folder: Folder,
   applied: List(AppliedMigration),

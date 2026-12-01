@@ -218,7 +218,7 @@ fn read_line_after_end(
 }
 
 /// The SQL of a section: its lines in file order, without the blank lines
-/// and spaces at its start and end.
+/// or spaces at its start and end.
 fn section_sql(reversed_lines: List(String)) -> String {
   reversed_lines
   |> reverse

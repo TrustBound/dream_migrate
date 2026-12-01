@@ -17,17 +17,17 @@ import gleam/time/timestamp.{type Timestamp}
 /// The functions of a database module.
 pub type Database(connection) {
   Database(
-    /// Holds one connection, sets the lock timeout and the statement
-    /// timeout of the settings, takes the session advisory lock, runs
-    /// `next`, and unlocks. The outer error says that no connection or no
+    /// Holds one connection, then sets the lock timeout with the statement
+    /// timeout of the settings. It takes the session advisory lock, runs
+    /// `next`, then unlocks. The outer error says that no connection or no
     /// lock was had, so `next` did not run.
     with_locked_connection: fn(
       Settings,
       fn(connection) -> Result(Report, Error(MigrateError)),
     ) -> Result(Result(Report, Error(MigrateError)), LockedConnectionFailure),
-    /// Holds one connection, sets the session timeouts, takes the
-    /// migration lock, reads the applied migrations and the history, and
-    /// unlocks. It changes nothing, and never upgrades the tables. The
+    /// Holds one connection, sets the session timeouts, then takes the
+    /// migration lock. It reads the applied migrations with the history,
+    /// then unlocks. It changes nothing, and never upgrades the tables. The
     /// outer error says that no connection or no lock was had.
     read_checked: fn(Settings) ->
       Result(Result(CheckedFacts, CheckedFailure), LockedConnectionFailure),
@@ -41,7 +41,7 @@ pub type Database(connection) {
     /// Inserts a history row in its own transaction, and gives its id.
     start_run: fn(connection, NewRun) -> Result(Int, DatabaseFailure),
     /// Inserts a closed lock or unlock row with its reason, in its own
-    /// transaction, and gives who wrote it and when, as the database
+    /// transaction. It gives who wrote it and when, as the database
     /// recorded them.
     write_lock_row: fn(connection, Action, Option(String)) ->
       Result(LockRow, DatabaseFailure),
@@ -147,7 +147,7 @@ pub type HistoryRow {
   )
 }
 
-/// The history row that `start_run` inserts: `Running` for up and down,
+/// The history row that `start_run` inserts: `Running` for up or down,
 /// `Applied` for repair, lock_down and unlock_down.
 pub type NewRun {
   NewRun(
@@ -163,7 +163,7 @@ pub type NewRun {
   )
 }
 
-/// Who wrote a lock or unlock row, and when: `current_user` and the
+/// Who wrote a lock or unlock row, and when: `current_user` with the
 /// `started_at` of the row.
 pub type LockRow {
   LockRow(done_by: String, started_at: Timestamp)

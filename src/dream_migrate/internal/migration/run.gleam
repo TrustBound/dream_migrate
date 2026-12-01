@@ -1,5 +1,5 @@
 //// One run of up on a locked connection: upgrade the tables, read the
-//// folder and the database, plan, and apply each pending migration. It
+//// folder with the database, plan, then apply each pending migration. It
 //// also runs one attempt of a migration, by the path of its file.
 
 import dream_errors.{type Error}
@@ -65,7 +65,7 @@ pub fn apply_on(
   Ok(Report(ran: append(migrations_ran, repeatables_ran), down_lock: None))
 }
 
-/// Writes a closed lock or unlock row, with `reason`, and gives who wrote
+/// Writes a closed lock or unlock row, with `reason`. It gives who wrote
 /// it and when, as the database recorded them.
 pub fn write_lock_row(
   session: Session(connection),
@@ -94,7 +94,7 @@ pub type RunState {
   )
 }
 
-/// Upgrades the tables, reads the folder and the database, and closes
+/// Upgrades the tables, reads the folder with the database, then closes
 /// each row that a crashed run left running.
 pub fn prepare_run(
   session: Session(connection),

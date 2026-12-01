@@ -25,9 +25,9 @@ import gleam/io.{println, println_error}
 import gleam/list.{each}
 
 /// Runs the command that the arguments of the program name, on
-/// `database` with `settings`. It prints the result to stdout and an
-/// error to stderr, then ends the program with exit code 0 on success and
-/// 1 on any refusal or failure. It does not return.
+/// `database` with `settings`. It prints the result to stdout, or an
+/// error to stderr. Then it ends the program with exit code 0 on success
+/// and 1 on any refusal or failure. It does not return.
 ///
 /// ### The main of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/app_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///

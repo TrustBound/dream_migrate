@@ -7,7 +7,7 @@ import dream_migrate/internal/cli/messages.{argument_error_lines, error_lines}
 import dream_migrate/internal/cli/results.{Printed, run_command}
 import dream_migrate/settings.{type Settings}
 
-/// What a run of the command line prints to stdout and to stderr, and its
+/// What a run of the command line prints to stdout or to stderr, with its
 /// exit code: 0 on success, 1 on any refusal or failure.
 pub type Finished {
   Finished(stdout: List(String), stderr: List(String), exit_code: Int)

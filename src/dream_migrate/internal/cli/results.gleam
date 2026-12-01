@@ -1,5 +1,5 @@
-//// Runs one command of the command line, and gives the lines that it
-//// prints to stdout and its exit code. An error of the library is given
+//// Runs one command of the command line, then gives the lines that it
+//// prints to stdout with its exit code. An error of the library is given
 //// back as it is, for the error lines.
 
 import dream_errors.{type Error}

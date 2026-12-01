@@ -1,5 +1,5 @@
-//// Runs migrations: apply them, revert the newest one, lock down and
-//// unlock down, repair a failed one, check them, and create a new one.
+//// Runs migrations: apply them, revert the newest one, lock or unlock
+//// down, repair a failed one, check them, and create a new one.
 ////
 //// ### Migrate the database of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/migrate_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
@@ -161,7 +161,7 @@ pub fn repair_migration(
 
 /// Locks down on this database, so that down refuses to run there, for
 /// example on production. It writes one closed lock row with `reason`
-/// when down is not locked, and the Report gives it: who wrote it, as the
+/// when down is not locked. The Report gives it: who wrote it, as the
 /// database recorded, and when. It writes nothing when down is locked
 /// already, and the Report has no lock change. `unlock_down` unlocks it.
 ///
@@ -193,8 +193,8 @@ pub fn lock_down(
 }
 
 /// Unlocks down on this database. It writes one closed unlock row with
-/// `reason` when down is locked, and the Report gives it: who wrote it,
-/// as the database recorded, and when. It writes nothing when down is not
+/// `reason` when down is locked. The Report gives it: who wrote it, as
+/// the database recorded, and when. It writes nothing when down is not
 /// locked, and the Report has no lock change. `lock_down` locks it
 /// again.
 ///
@@ -233,7 +233,7 @@ pub fn unlock_down(
   |> locked_result
 }
 
-/// Checks the folder of `settings` against the database, and finds every
+/// Checks the folder of `settings` against the database. It finds every
 /// problem at once: changed files, applied migrations with no file,
 /// pending migrations out of order, and applied migrations that share a
 /// timestamp. It holds the migration lock, reads only, and never upgrades
@@ -268,8 +268,8 @@ pub fn validate_migrations(
 }
 
 /// Writes a new migration file in the folder of `settings`, named with
-/// the current UTC time and `name`, for example
-/// `priv/migrations/20260101090000-add_thread_index.sql`, and gives its
+/// the current UTC time plus `name`, for example
+/// `priv/migrations/20260101090000-add_thread_index.sql`. It gives its
 /// path. The file has an up section and a down section, each with a
 /// comment to replace with SQL. `name` is lowercase letters, digits and
 /// underscores. It never overwrites a file, and it needs the folder to

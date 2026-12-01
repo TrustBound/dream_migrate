@@ -67,7 +67,7 @@ pub fn start_run(
   |> map_error(postgres_error_to_database_failure)
 }
 
-/// Inserts a closed lock or unlock row, and gives who wrote it and when.
+/// Inserts a closed lock or unlock row, then gives who wrote it and when.
 pub fn write_lock_row(
   connection: Connection,
   action: Action,

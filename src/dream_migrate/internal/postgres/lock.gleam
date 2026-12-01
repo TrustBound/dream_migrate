@@ -23,9 +23,9 @@ import gleam/result.{flatten, map_error, try}
 /// tool that takes this key holds up every run.
 pub const lock_key = 2_026_112_800_001
 
-/// Opens one connection, sets the lock timeout and the statement timeout
-/// of the settings, takes the migration lock, runs `next`, unlocks, and
-/// closes the connection. It gives what `next` gave.
+/// Opens one connection, then sets the lock timeout with the statement
+/// timeout of the settings. It takes the migration lock, runs `next`,
+/// unlocks, then closes the connection. It gives what `next` gave.
 pub fn with_locked_connection(
   config: Config,
   settings: Settings,
@@ -89,9 +89,9 @@ fn lock_failed(error: Error(PostgresError)) -> LockedConnectionFailure {
   }
 }
 
-/// Whether the wait for the lock ran out. dream_postgres gives the lock
-/// timeout and the statement timeout of the server, and the query timeout
-/// of the client, the kind Timeout.
+/// Whether the wait for the lock ran out. dream_postgres gives the kind
+/// Timeout to the lock timeout of the server, its statement timeout, and
+/// the query timeout of the client.
 fn is_lock_wait_timeout(error: Error(PostgresError)) -> Bool {
   case error {
     Timeout(..) -> True
