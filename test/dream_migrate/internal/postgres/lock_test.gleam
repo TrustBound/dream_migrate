@@ -16,9 +16,12 @@ import fixtures/session_probe.{
   SecondRun, SessionFacts, advisory_lock_count, cut_own_connection, empty_run,
   send_lost_second_run, send_second_run, send_session_facts,
 }
-import fixtures/test_database.{closed_port_config, with_test_database}
+import fixtures/test_database.{
+  closed_port_config, out_of_range_port_config, with_test_database,
+}
 import gleam/erlang/process.{new_subject, receive}
 import gleam/option.{None}
+import matchers/be_config_invalid.{be_config_invalid}
 import matchers/be_connect_failed.{be_connect_failed}
 import matchers/be_lock_timed_out.{be_lock_timed_out}
 import matchers/extract_sql_state.{extract_sql_state}
@@ -119,6 +122,24 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("when the run cannot start", [
+      it("refuses a config that is not valid before it connects", fn() {
+        // Act
+        let run =
+          with_locked_connection(
+            out_of_range_port_config(),
+            settings(),
+            empty_run,
+          )
+
+        // Assert
+        run
+        |> should
+        |> be_error()
+        |> be_config_invalid()
+        |> extract_sql_state()
+        |> be_none()
+        |> or_fail_with("Expected a config that is not valid")
+      }),
       it("says so when it cannot connect", fn() {
         // Act
         let run =

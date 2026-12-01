@@ -87,6 +87,8 @@ pub type UpgradeFailure {
 pub type LockedConnectionFailure {
   /// The connection could not be opened.
   ConnectFailed(DatabaseFailure)
+  /// The config of the connection is not valid, so nothing was started.
+  ConfigInvalid(DatabaseFailure)
   /// The migration lock was not had within the lock timeout.
   LockTimedOut(DatabaseFailure)
 }

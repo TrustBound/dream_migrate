@@ -2,11 +2,11 @@
 //// its file and its line.
 
 import dream_migrate/database.{
-  AppliedMigration, ConnectFailed, HistoryRow, LockTimedOut,
+  AppliedMigration, ConfigInvalid, ConnectFailed, HistoryRow, LockTimedOut,
 }
 import dream_migrate/error.{
   Connecting, DatabaseFailure, InTransaction, NoTransaction, ReadingApplied,
-  ReadingHistory, TakingLock, UpgradingTables, WritingHistory,
+  ReadingHistory, StartingPool, TakingLock, UpgradingTables, WritingHistory,
 }
 import dream_migrate/internal/error/messages.{
   database_step_error, locked_connection_error, migrate_error_to_error,
@@ -668,6 +668,34 @@ pub fn tests() -> TestSuite {
         |> extract_kind_name()
         |> be_equal("unavailable")
         |> or_fail_with("Expected an unavailable error")
+      }),
+      it("calls a config that is not valid invalid", fn() {
+        // Arrange
+        let failure = ConfigInvalid(connection_refused())
+
+        // Act
+        let error = locked_connection_error(failure)
+
+        // Assert
+        error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("invalid")
+        |> or_fail_with("Expected an invalid error")
+      }),
+      it("says that the database pool could not start", fn() {
+        // Arrange
+        let step = StartingPool
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal("could not start the database pool: connection refused")
+        |> or_fail_with("Expected: could not start the database pool")
       }),
       it("calls a lock that timed out a timeout", fn() {
         // Arrange

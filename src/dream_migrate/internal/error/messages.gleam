@@ -2,7 +2,7 @@
 
 import dream_errors.{type Error, Conflict, Failed, Invalid, Timeout, Unavailable}
 import dream_migrate/database.{
-  type LockedConnectionFailure, ConnectFailed, LockTimedOut,
+  type LockedConnectionFailure, ConfigInvalid, ConnectFailed, LockTimedOut,
 }
 import dream_migrate/error.{
   type DatabaseFailure, type DatabaseReason, type DatabaseStep, type FileReason,
@@ -15,8 +15,9 @@ import dream_migrate/error.{
   MarkerOutOfPlace, MigrateError, MigrationFailed, MigrationNotRecorded,
   MissingDownSection, MissingEndMarker, MissingUpMarker, NotFailed, OutOfOrder,
   PlanFault, ReadingApplied, ReadingHistory, RepeatableWithoutTransaction,
-  SameRepeatableNumber, SameTimestamp, TakingLock, TextAfterEndMarker,
-  UnexpectedFolder, UnknownMarker, UpgradingTables, WritingHistory,
+  SameRepeatableNumber, SameTimestamp, StartingPool, TakingLock,
+  TextAfterEndMarker, UnexpectedFolder, UnknownMarker, UpgradingTables,
+  WritingHistory,
 }
 import dream_migrate/report.{type SharedTimestamp}
 import gleam/int.{to_string}
@@ -28,11 +29,21 @@ import gleam/time/timestamp.{
   type Timestamp, from_unix_seconds, to_rfc3339, to_unix_seconds_and_nanoseconds,
 }
 
-/// The dream_errors value of an error: `Failed` for a file or folder that
-/// cannot be read, `Invalid` for every other error.
+/// The dream_errors value of an error, with the kind of its reason:
+///
+/// - `Invalid`: a config that is not valid, a file or folder that breaks a
+///   rule, an out-of-order file, or a repair of a migration that did not fail.
+/// - `Unavailable`: the database could not be reached.
+/// - `Timeout`: the migration lock was not had in time.
+/// - `Conflict`: any other refusal of the plan, or applied rows that share
+///   a timestamp.
+/// - `Failed`: a file or folder that cannot be read or written, or any
+///   other database failure.
 pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
   let message = location(error.path) <> reason_message(error.reason)
   case error.reason {
+    DatabaseFault(DatabaseStepFailed(step: StartingPool, ..)) ->
+      Invalid(message, error)
     DatabaseFault(DatabaseStepFailed(step: Connecting, ..)) ->
       Unavailable(message, error)
     DatabaseFault(DatabaseStepFailed(step: TakingLock, ..)) ->
@@ -76,6 +87,7 @@ pub fn locked_connection_error(
 ) -> Error(MigrateError) {
   case failure {
     ConnectFailed(failure) -> database_step_error(Connecting, failure)
+    ConfigInvalid(failure) -> database_step_error(StartingPool, failure)
     LockTimedOut(failure) -> database_step_error(TakingLock, failure)
   }
 }
@@ -207,6 +219,7 @@ fn at_line(line: Int, message: String) -> String {
 
 fn step_message(step: DatabaseStep) -> String {
   case step {
+    StartingPool -> "could not start the database pool"
     Connecting -> "could not connect to the database"
     TakingLock ->
       "could not take the migration lock in time, so another run may be applying migrations"

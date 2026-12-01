@@ -23,8 +23,8 @@ import fixtures/database_rows.{
 import fixtures/killed_run.{kill_run_during_migration, waiting_folder}
 import fixtures/plan_inputs.{day_one}
 import fixtures/test_database.{
-  closed_port_config, server_config, with_named_test_database,
-  with_test_database,
+  closed_port_config, out_of_range_port_config, server_config,
+  with_named_test_database, with_test_database, zero_query_timeout_config,
 }
 import gleam/erlang/process.{new_subject, receive}
 import gleam/int.{to_string}
@@ -1001,6 +1001,81 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a run that cannot start", [
+      it("calls a port out of range a config that is not valid", fn() {
+        // Act
+        let report =
+          migrate(out_of_range_port_config(), "test/fixtures/sample_migrations")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("invalid")
+        |> or_fail_with("Expected an invalid error")
+      }),
+      it("says the pool could not start for a port out of range", fn() {
+        // Act
+        let report =
+          migrate(out_of_range_port_config(), "test/fixtures/sample_migrations")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> be_equal(
+          "could not start the database pool: invalid: the config is not valid: the port 70000 is not in 1 to 65535",
+        )
+        |> or_fail_with("Expected the pool to say why it did not start")
+      }),
+      it("calls a query timeout of 0 a config that is not valid", fn() {
+        // Act
+        let report =
+          migrate(
+            zero_query_timeout_config(),
+            "test/fixtures/sample_migrations",
+          )
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("invalid")
+        |> or_fail_with("Expected an invalid error")
+      }),
+      it("says the pool could not start for a query timeout of 0", fn() {
+        // Act
+        let report =
+          migrate(
+            zero_query_timeout_config(),
+            "test/fixtures/sample_migrations",
+          )
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> be_equal(
+          "could not start the database pool: invalid: the config is not valid: the query timeout of 0 milliseconds is below 1",
+        )
+        |> or_fail_with("Expected the pool to say why it did not start")
+      }),
+      it("says it could not connect when the server cannot be reached", fn() {
+        // Act
+        let report =
+          migrate(closed_port_config(), "test/fixtures/sample_migrations")
+
+        // Assert
+        report
+        |> should
+        |> be_error()
+        |> extract_message()
+        |> contain_string("could not connect to the database: ")
+        |> or_fail_with("Expected the connect failure")
+      }),
       it("says the database is unavailable when it cannot connect", fn() {
         // Act
         let report =

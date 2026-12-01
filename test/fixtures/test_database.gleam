@@ -2,8 +2,8 @@
 //// at localhost:5436. It is made before the test and dropped after it.
 
 import dream_postgres/config.{
-  type Config, TlsOff, database, default_config, host, password, pool_size, port,
-  tls, user,
+  type Config, TimeoutAfter, TlsOff, database, default_config, host, password,
+  pool_size, port, query_timeout, tls, user,
 }
 import dream_postgres/pool.{start_pool, stop_pool}
 import dream_postgres/query.{run_sql}
@@ -42,6 +42,20 @@ pub fn server_config(name: String) -> Config {
 pub fn closed_port_config() -> Config {
   server_config("dream_test")
   |> port(1)
+}
+
+/// The config of the test server with the port 70000, which is out of
+/// range, so the pool never starts.
+pub fn out_of_range_port_config() -> Config {
+  server_config("dream_test")
+  |> port(70_000)
+}
+
+/// The config of the test server with a query timeout of 0 milliseconds,
+/// which is below 1, so the pool never starts.
+pub fn zero_query_timeout_config() -> Config {
+  server_config("dream_test")
+  |> query_timeout(TimeoutAfter(milliseconds: 0))
 }
 
 @external(erlang, "dream_migrate_fixture_ffi", "unique_database_name")

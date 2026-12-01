@@ -7,7 +7,7 @@ import dream_migrate/status.{
   Applied, Changed, Entry, Failed, Locked, Migration, Missing, NeverLocked,
   Pending, Removed, Repeatable, Status, Unlocked, get_status,
 }
-import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/database_rows.{read_texts, run_setup_sql}
@@ -19,11 +19,12 @@ import fixtures/status_folders.{
   repeatable_only_folder, widget_kinds_sha256, with_repeatable_folder,
   without_down_folder,
 }
-import fixtures/test_database.{with_test_database}
+import fixtures/test_database.{out_of_range_port_config, with_test_database}
 import gleam/option.{None, Some}
 import matchers/extract_down_lock.{extract_down_lock}
 import matchers/extract_entries.{extract_entries}
 import matchers/extract_entry_states.{extract_entry_states}
+import matchers/extract_kind_name.{extract_kind_name}
 import snippets/migrate_app.{migrate}
 import snippets/status_app.{status}
 
@@ -636,6 +637,20 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal(["0"])
         |> or_fail_with("Expected no table of Dream Migrate")
+      }),
+    ]),
+    group("a status that cannot start", [
+      it("calls a config that is not valid invalid", fn() {
+        // Act
+        let found = status(out_of_range_port_config(), create_widgets_folder)
+
+        // Assert
+        found
+        |> should
+        |> be_error()
+        |> extract_kind_name()
+        |> be_equal("invalid")
+        |> or_fail_with("Expected an invalid error")
       }),
     ]),
   ])

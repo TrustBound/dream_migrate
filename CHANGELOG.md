@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unlock row.
 - Errors with no file: `DatabaseStepFailed` for each step of a run, and
   `MigrationNotRecorded` for SQL that was applied but not recorded.
+- A config that is not valid, such as a port out of range or a query
+  timeout below 1, is `ConfigInvalid` at the step `StartingPool`. Its
+  kind is `Invalid`, with the message "could not start the database
+  pool". A server that cannot be reached stays `Unavailable`.
 - `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`.
   `MigrateError` keeps the path of the file or folder and the exact
   reason. `Reason` groups the reasons by family: `FileFault`,

@@ -73,6 +73,8 @@ pub type DatabaseFailure {
 /// The step of a run where the database failed, outside the SQL of a
 /// migration.
 pub type DatabaseStep {
+  /// Starting the connection pool from the config.
+  StartingPool
   /// Opening the connection.
   Connecting
   /// Taking the migration lock.
