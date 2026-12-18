@@ -4,8 +4,10 @@ dream_migrate applies database migrations. A fault in it can leave a production 
 
 ## Run the tests
 
-1. Run `gleam test`.
-2. Make sure that the line coverage is 100%. The test main fails the run below 100%.
+1. Run `make db-up`. It starts the PostgreSQL 16 server of the tests at localhost:5436, with Docker.
+2. Run `gleam test`.
+3. Make sure that the line coverage is 100%. The test main fails the run below 100%.
+4. Run `make db-down` when you are done. The server keeps no data.
 
 The tests are black-box tests with [dream_test](https://github.com/TrustBound/dream_test). Each test has the parts Arrange, Act and Assert, makes one assertion, and compares exact values.
 
