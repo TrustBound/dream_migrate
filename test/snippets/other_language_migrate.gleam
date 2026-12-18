@@ -1,5 +1,5 @@
 import dream_config/loader.{describe, get_required}
-import dream_errors.{message}
+import dream_errors.{get_message}
 import dream_migrate/cli.{run_command_line}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, folder, settings}
@@ -27,7 +27,7 @@ pub fn main() -> Nil {
 fn database_config() -> Result(Config, String) {
   use database_url <- try(get_required("DATABASE_URL") |> map_error(describe))
   parse_database_url(database_url)
-  |> map_error(message)
+  |> map_error(get_message)
   |> map(query_timeout(_, NoTimeout))
 }
 

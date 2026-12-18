@@ -1,6 +1,6 @@
 //// One held connection with the session timeouts and the migration lock.
 
-import dream_errors.{type Error, Timeout, cause}
+import dream_errors.{type Error, Timeout, get_cause}
 import dream_migrate/database.{
   type LockedConnectionFailure, ConfigInvalid, ConnectFailed, LockTimedOut,
 }
@@ -15,7 +15,6 @@ import dream_postgres/pool.{
 }
 import dream_postgres/query.{run_sql}
 import gleam/int.{to_string}
-import gleam/option.{Some}
 import gleam/result.{flatten, map_error, try}
 
 /// The key of the session advisory lock that every run of Dream Migrate
@@ -83,8 +82,8 @@ fn unlock_sql() -> String {
 /// start of the pool, or of the checkout of its connection, is
 /// ConnectFailed.
 fn start_failed(error: Error(PostgresError)) -> LockedConnectionFailure {
-  case cause(error) {
-    Some(PostgresError(reason: InvalidConfig(..), ..)) ->
+  case get_cause(error) {
+    PostgresError(reason: InvalidConfig(..), ..) ->
       ConfigInvalid(postgres_error_to_database_failure(error))
     _ -> connect_failed(error)
   }

@@ -1,10 +1,10 @@
 //// Tests for the code of the docs: each file of `test/snippets` that the
 //// README, the guides and the doc comments show.
 
-import dream_errors.{Failed, Invalid, NotFound}
+import dream_errors.{Failed, Invalid}
 import dream_migrate/error.{
   BadMigrationName, FileFault, FolderFault, InTransaction, MarkerOutOfPlace,
-  MigrateError, NoTransaction,
+  MigrateError, NoTransaction, NotFailed, PlanFault,
 }
 import dream_migrate/settings.{Settings, settings}
 import dream_test/matchers.{
@@ -86,7 +86,11 @@ pub fn tests() -> TestSuite {
       }),
       it("says so when an error has no migration file", fn() {
         // Arrange
-        let error = NotFound("no migration named add_notes")
+        let error =
+          Invalid(
+            "add_notes has no failed run to repair, so nothing was written",
+            MigrateError(path: None, reason: PlanFault(NotFailed("add_notes"))),
+          )
 
         // Act
         let location = fault_location(error)
@@ -115,7 +119,11 @@ pub fn tests() -> TestSuite {
       }),
       it("gives no SQLSTATE for an error that the database did not send", fn() {
         // Arrange
-        let error = NotFound("no migration named add_notes")
+        let error =
+          Invalid(
+            "add_notes has no failed run to repair, so nothing was written",
+            MigrateError(path: None, reason: PlanFault(NotFailed("add_notes"))),
+          )
 
         // Act
         let sql_state = failed_sql_state(error)

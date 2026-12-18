@@ -24,9 +24,9 @@
 //// }
 //// ```
 
-import dream_errors.{type Error, cause}
+import dream_errors.{type Error, get_cause}
 import dream_migrate/report.{type SharedTimestamp}
-import gleam/option.{type Option, None, Some, then}
+import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp.{type Timestamp}
 
 /// Everything that is known about a failure of Dream Migrate.
@@ -238,8 +238,8 @@ pub type DatabaseReason {
 /// }
 /// ```
 pub fn migration_path(error: Error(MigrateError)) -> Option(String) {
-  cause(error)
-  |> then(error_path)
+  get_cause(error)
+  |> error_path
 }
 
 fn error_path(error: MigrateError) -> Option(String) {
@@ -267,8 +267,8 @@ fn error_path(error: MigrateError) -> Option(String) {
 /// }
 /// ```
 pub fn line_number(error: Error(MigrateError)) -> Option(Int) {
-  cause(error)
-  |> then(reason_line)
+  get_cause(error)
+  |> reason_line
 }
 
 fn reason_line(error: MigrateError) -> Option(Int) {
@@ -314,8 +314,8 @@ fn file_reason_line(reason: FileReason) -> Option(Int) {
 /// }
 /// ```
 pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
-  cause(error)
-  |> then(reason_failure)
+  get_cause(error)
+  |> reason_failure
 }
 
 fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
@@ -350,7 +350,7 @@ const split_hint_text =
 /// ### Show the split hint with the message <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/failure_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_errors.{type Error, message}
+/// import dream_errors.{type Error, get_message}
 /// import dream_migrate/error.{type MigrateError, split_hint}
 /// import gleam/option.{None, Some}
 ///
@@ -358,8 +358,8 @@ const split_hint_text =
 /// /// to split the file when there is one.
 /// pub fn failure_text(error: Error(MigrateError)) -> String {
 ///   case split_hint(error) {
-///     Some(hint) -> message(error) <> "\n" <> hint
-///     None -> message(error)
+///     Some(hint) -> get_message(error) <> "\n" <> hint
+///     None -> get_message(error)
 ///   }
 /// }
 /// ```
@@ -375,8 +375,8 @@ pub fn split_hint(error: Error(MigrateError)) -> Option(String) {
 fn database_failure_of(
   error: Error(MigrateError),
 ) -> Option(#(Transaction, DatabaseFailure)) {
-  cause(error)
-  |> then(reason_transaction_failure)
+  get_cause(error)
+  |> reason_transaction_failure
 }
 
 fn reason_transaction_failure(

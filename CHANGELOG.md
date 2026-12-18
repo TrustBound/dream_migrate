@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   timeout below 1, is `ConfigInvalid` at the step `StartingPool`. Its
   kind is `Invalid`, with the message "could not start the database
   pool". A server that cannot be reached stays `Unavailable`.
-- `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`.
+- `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`, the error type of Dream Errors 2.0.0.
   `MigrateError` keeps the path of the file or folder and the exact
   reason. `Reason` groups the reasons by family: `FileFault`,
   `FolderFault`, `PlanFault` and `DatabaseFault`. `migration_path` and

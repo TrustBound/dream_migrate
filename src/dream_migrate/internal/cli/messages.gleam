@@ -2,7 +2,7 @@
 //// are not a command, and for an error of the library, with a `hint:`
 //// line for each error whose fix is a command.
 
-import dream_errors.{type Error, cause, message}
+import dream_errors.{type Error, get_cause, get_message}
 import dream_migrate/error.{
   type MigrateError, BlockedByFailedRun, ChangedAfterApplied, DownLocked,
   FileFault, MigrateError, MissingDownSection, OutOfOrder, PlanFault, split_hint,
@@ -73,7 +73,7 @@ pub fn error_lines(
   prefix: Option(String),
 ) -> List(String) {
   flatten([
-    ["error: " <> message(error)],
+    ["error: " <> get_message(error)],
     map(hints_of(error, ran, prefix), hint_line),
     split_hint_lines(error),
   ])
@@ -97,31 +97,25 @@ fn hints_of(
   ran: Command,
   prefix: Option(String),
 ) -> List(String) {
-  case cause(error), ran {
-    Some(MigrateError(reason: PlanFault(DownLocked(..)), ..)), _ -> [
+  case get_cause(error), ran {
+    MigrateError(reason: PlanFault(DownLocked(..)), ..), _ -> [
       "to revert anyway: " <> command_line(prefix, "down --allow-locked-down"),
       "to unlock: " <> command_line(prefix, "unlock-down --reason \"...\""),
     ]
-    Some(MigrateError(
-      path: Some(path),
-      reason: PlanFault(ChangedAfterApplied(..)),
-    )),
+    MigrateError(path: Some(path), reason: PlanFault(ChangedAfterApplied(..))),
       _
     -> [
       "to restore it: git checkout -- " <> path,
       "to revert it: " <> command_line(prefix, "down --accept-changed-files"),
     ]
-    Some(MigrateError(reason: PlanFault(OutOfOrder(..)), ..)), _ -> [
+    MigrateError(reason: PlanFault(OutOfOrder(..)), ..), _ -> [
       "for a hotfix only: "
       <> command_line(prefix, "migrate --allow-out-of-order"),
     ]
-    Some(MigrateError(reason: PlanFault(BlockedByFailedRun(migration:, ..)), ..)),
-      _
+    MigrateError(reason: PlanFault(BlockedByFailedRun(migration:, ..)), ..), _
     -> [command_line(prefix, "repair " <> migration <> " --reason \"...\"")]
-    Some(MigrateError(reason: FileFault(MissingDownSection), ..)),
-      DownCommand(..)
-    -> []
-    Some(MigrateError(reason: FileFault(MissingDownSection), ..)), _ -> [
+    MigrateError(reason: FileFault(MissingDownSection), ..), DownCommand(..) -> []
+    MigrateError(reason: FileFault(MissingDownSection), ..), _ -> [
       "write a down section, or set allow_missing_down if this app does not write them",
     ]
     _, _ -> []

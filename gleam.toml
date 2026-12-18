@@ -10,9 +10,10 @@ links = [
 ]
 
 [dependencies]
-dream_errors = ">= 1.0.0 and < 2.0.0"
-# Local development only, until dream_postgres 3.0.0 is on Hex.
-dream_postgres = { path = "../dream_postgres-3-0" }
+# From Git until dream_errors 2.0.0 and dream_postgres 3.0.0 are on Hex. Before
+# the 1.0.0 release, each goes back to a Hex range (rule 12.5).
+dream_errors = { git = "https://github.com/TrustBound/dream_errors.git", ref = "266ccad6bd91d1bf12e14d8d2bf86d569c70db75" }
+dream_postgres = { git = "https://github.com/TrustBound/dream_postgres.git", ref = "b7154bd73cfce3bdc3f489192c0be296bc2275b5" }
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"
 gleam_crypto = ">= 1.0.0 and < 2.0.0"
 gleam_time = ">= 1.0.0 and < 2.0.0"
@@ -21,7 +22,8 @@ gleam_json = ">= 3.0.0 and < 4.0.0"
 [dev-dependencies]
 dream_config = ">= 2.0.0 and < 3.0.0"
 gleam_erlang = ">= 1.0.0 and < 2.0.0"
-dream_test = { path = "../dream_test-coverage" }
+# From Git until dream_test 3.1.0 is on Hex.
+dream_test = { git = "https://github.com/TrustBound/dream_test.git", ref = "d717fffd561c8b52caa34a17c62137900c56a033" }
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 
 [tools.dream_snippets]
