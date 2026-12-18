@@ -1,0 +1,35 @@
+# The PostgreSQL server for the tests. Start it with `make db-up` and stop it
+# with `make db-down`. It keeps no data: each start gives an empty database.
+#
+# CI starts the same server with `docker compose up` (see
+# .github/workflows/ci.yml), so the tests run against one server everywhere.
+#
+# The tests connect to localhost:5436 as the user `dream`, with the database
+# `dream_test` (test/fixtures/test_database.gleam).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dream
+      POSTGRES_PASSWORD: dream
+      POSTGRES_DB: dream_test
+    ports:
+      # Port 5436 on this machine, so the tests do not use a PostgreSQL
+      # server that already listens on 5432.
+      - "5436:5432"
+    tmpfs:
+      - /var/lib/postgresql/data:rw,size=1g
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dream -d dream_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 30

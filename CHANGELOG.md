@@ -5,7 +5,7 @@ All notable changes to `dream_migrate` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - Unreleased
 
 ### Added
 - `dream_migrate/database`: the `Database(connection)` record that a
@@ -20,7 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unlock row.
 - Errors with no file: `DatabaseStepFailed` for each step of a run, and
   `MigrationNotRecorded` for SQL that was applied but not recorded.
-- `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`.
+- A config that is not valid, such as a port out of range or a query
+  timeout below 1, is `ConfigInvalid` at the step `StartingPool`. Its
+  kind is `Invalid`, with the message "could not start the database
+  pool". A server that cannot be reached stays `Unavailable`.
+- `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`, the error type of Dream Errors 2.0.0.
   `MigrateError` keeps the path of the file or folder and the exact
   reason. `Reason` groups the reasons by family: `FileFault`,
   `FolderFault`, `PlanFault` and `DatabaseFault`. `migration_path` and
@@ -31,7 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reading a migration folder: migration files in timestamp order, the
   `repeatable` folder in number order, and the lowercase sha256 of each
   file. A broken file is refused with its path and line.
-- `dream_migrate/settings`: `settings()` and its pipe setters `folder`,
+- `dream_migrate/settings`: `settings()` with its pipe setters `folder`,
   `lock_timeout_milliseconds`, `statement_timeout_milliseconds`,
-  `allow_out_of_order`, `accept_changed_files`, `allow_locked_down`,
-  `lock_down` and `allow_missing_down`.
+  `allow_out_of_order`, `accept_changed_files`, `allow_locked_down` and
+  `allow_missing_down`.
+- `lock_down` in `dream_migrate/migration`, and the `lock-down` command:
+  one lock row with an optional reason. Down is locked only by it, and a
+  database that is locked already gets no second row.

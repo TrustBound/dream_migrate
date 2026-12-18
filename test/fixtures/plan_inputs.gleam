@@ -3,13 +3,14 @@
 //// that it needs with a record update.
 
 import dream_migrate/database.{
-  type AppliedMigration, type HistoryRow, AppliedMigration, HistoryRow,
+  type AppliedMigration, type HistoryRow, type NewRun, AppliedMigration,
+  HistoryRow, NewRun,
 }
-import dream_migrate/error.{InTransaction}
-import dream_migrate/migration/folder.{
+import dream_migrate/error.{type DatabaseFailure, DatabaseFailure, InTransaction}
+import dream_migrate/internal/migration/folder.{
   type Migration, type Repeatable, Migration, Repeatable,
 }
-import dream_migrate/report.{Applied, Up}
+import dream_migrate/report.{Applied, Running, Up}
 import gleam/option.{None, Some}
 import gleam/time/timestamp.{type Timestamp, from_unix_seconds}
 
@@ -40,6 +41,11 @@ pub fn create_widgets() -> Migration {
     down: Some("DROP TABLE widgets;"),
     transaction: InTransaction,
   )
+}
+
+/// `create_widgets()` with no down section.
+pub fn create_widgets_without_down() -> Migration {
+  Migration(..create_widgets(), down: None)
 }
 
 /// The migration `20260102090000-add_widget_color`.
@@ -96,5 +102,43 @@ pub fn history_row() -> HistoryRow {
     newest_applied: None,
     accepted_changed_file: False,
     settled_by_next_run: False,
+  )
+}
+
+/// A history row as the database gives it back with every time set to
+/// 1970-01-01: `history_row()` as user `dream`.
+pub fn stored_row() -> HistoryRow {
+  HistoryRow(
+    ..history_row(),
+    started_at: from_unix_seconds(0),
+    finished_at: Some(from_unix_seconds(0)),
+    done_by: "dream",
+  )
+}
+
+/// The history row that an up of `create_widgets` starts.
+pub fn new_up_run() -> NewRun {
+  NewRun(
+    action: Up,
+    migration: Some("20260101090000-create_widgets"),
+    sha256: Some(create_widgets().sha256),
+    outcome: Running,
+    reason: None,
+    repairs: None,
+    out_of_order: False,
+    newest_applied: None,
+    accepted_changed_file: False,
+  )
+}
+
+/// What PostgreSQL says about a division by zero.
+pub fn division_by_zero() -> DatabaseFailure {
+  DatabaseFailure(
+    sql_state: Some("22012"),
+    message: "division by zero",
+    detail: None,
+    hint: None,
+    position: None,
+    described: "failed: division by zero",
   )
 }

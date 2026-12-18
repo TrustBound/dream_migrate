@@ -7,7 +7,9 @@
 
 import dream_errors.{type Error}
 import dream_migrate/error.{type DatabaseFailure, type MigrateError}
-import dream_migrate/report.{type Action, type Outcome, type Report}
+import dream_migrate/report.{
+  type Action, type Outcome, type Report, type SharedTimestamp,
+}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
@@ -15,16 +17,22 @@ import gleam/time/timestamp.{type Timestamp}
 /// The functions of a database module.
 pub type Database(connection) {
   Database(
-    /// Holds one connection, sets the lock timeout and the statement
-    /// timeout of the settings, takes the session advisory lock, runs
-    /// `next`, and unlocks. The outer error says that no connection or no
+    /// Holds one connection, then sets the lock timeout with the statement
+    /// timeout of the settings. It takes the session advisory lock, runs
+    /// `next`, then unlocks. The outer error says that no connection or no
     /// lock was had, so `next` did not run.
     with_locked_connection: fn(
       Settings,
       fn(connection) -> Result(Report, Error(MigrateError)),
     ) -> Result(Result(Report, Error(MigrateError)), LockedConnectionFailure),
+    /// Holds one connection, sets the session timeouts, then takes the
+    /// migration lock. It reads the applied migrations with the history,
+    /// then unlocks. It changes nothing, and never upgrades the tables. The
+    /// outer error says that no connection or no lock was had.
+    read_checked: fn(Settings) ->
+      Result(Result(CheckedFacts, CheckedFailure), LockedConnectionFailure),
     /// Creates or upgrades the tables of Dream Migrate. Safe to run twice.
-    upgrade_tables: fn(connection) -> Result(Nil, DatabaseFailure),
+    upgrade_tables: fn(connection) -> Result(Nil, UpgradeFailure),
     /// The rows of `_migrations`, oldest first.
     read_applied: fn(connection) ->
       Result(List(AppliedMigration), DatabaseFailure),
@@ -32,29 +40,63 @@ pub type Database(connection) {
     read_history: fn(connection) -> Result(List(HistoryRow), DatabaseFailure),
     /// Inserts a history row in its own transaction, and gives its id.
     start_run: fn(connection, NewRun) -> Result(Int, DatabaseFailure),
+    /// Inserts a closed lock or unlock row with its reason, in its own
+    /// transaction. It gives who wrote it and when, as the database
+    /// recorded them.
+    write_lock_row: fn(connection, Action, Option(String)) ->
+      Result(LockRow, DatabaseFailure),
     /// Closes a running history row once, in its own transaction.
     finish_run: fn(connection, RunEnd) -> Result(Nil, DatabaseFailure),
     /// Runs the SQL and its bookkeeping in one transaction. On a failure,
     /// nothing of it is applied.
     run_in_transaction: fn(connection, Step) -> Result(Nil, DatabaseFailure),
-    /// Runs the SQL outside a transaction, then its bookkeeping in one
-    /// transaction.
+    /// Runs the SQL outside a transaction, then its bookkeeping and the
+    /// close of its history row as applied, in one transaction.
     run_without_transaction: fn(connection, Step) -> Result(Nil, StepFailure),
   )
+}
+
+/// The applied migrations and the history, read under the migration lock
+/// for a check or a status.
+pub type CheckedFacts {
+  CheckedFacts(
+    /// The rows of `_migrations`, oldest first.
+    applied: List(AppliedMigration),
+    /// The rows of `_migration_history`, in id order.
+    history: List(HistoryRow),
+  )
+}
+
+/// Which read of `read_checked` failed.
+pub type CheckedFailure {
+  /// The applied migrations could not be read.
+  AppliedReadFailed(DatabaseFailure)
+  /// The history could not be read.
+  HistoryReadFailed(DatabaseFailure)
+}
+
+/// Why the tables were not upgraded. Either way nothing was changed.
+pub type UpgradeFailure {
+  /// `_migrations` has rows that share a timestamp.
+  SharedTimestamps(List(SharedTimestamp))
+  /// The database refused the upgrade.
+  UpgradeFailed(DatabaseFailure)
 }
 
 /// Why `with_locked_connection` did not run its function.
 pub type LockedConnectionFailure {
   /// The connection could not be opened.
   ConnectFailed(DatabaseFailure)
+  /// The config of the connection is not valid, so nothing was started.
+  ConfigInvalid(DatabaseFailure)
   /// The migration lock was not had within the lock timeout.
   LockTimedOut(DatabaseFailure)
 }
 
-/// The SQL of a migration and the change to `_migrations` that goes with
-/// it.
+/// The SQL of a migration, the change to `_migrations` that goes with it,
+/// and the running history row of the attempt.
 pub type Step {
-  Step(sql: String, bookkeeping: Bookkeeping)
+  Step(sql: String, bookkeeping: Bookkeeping, history_id: Int)
 }
 
 /// The change to `_migrations` that goes with the SQL of a step.
@@ -107,7 +149,7 @@ pub type HistoryRow {
   )
 }
 
-/// The history row that `start_run` inserts: `Running` for up and down,
+/// The history row that `start_run` inserts: `Running` for up or down,
 /// `Applied` for repair, lock_down and unlock_down.
 pub type NewRun {
   NewRun(
@@ -121,6 +163,12 @@ pub type NewRun {
     newest_applied: Option(String),
     accepted_changed_file: Bool,
   )
+}
+
+/// Who wrote a lock or unlock row, and when: `current_user` with the
+/// `started_at` of the row.
+pub type LockRow {
+  LockRow(done_by: String, started_at: Timestamp)
 }
 
 /// How `finish_run` closes the history row `id`.

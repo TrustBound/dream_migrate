@@ -6,7 +6,7 @@
 //// be read. The `MigrateError` cause keeps the path and the exact reason.
 //// The accessors of this module read the details in one call:
 ////
-//// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_errors.{type Error}
@@ -24,8 +24,10 @@
 //// }
 //// ```
 
-import dream_errors.{type Error, cause}
-import gleam/option.{type Option, None, Some, then}
+import dream_errors.{type Error, get_cause}
+import dream_migrate/report.{type SharedTimestamp}
+import gleam/option.{type Option, None, Some}
+import gleam/time/timestamp.{type Timestamp}
 
 /// Everything that is known about a failure of Dream Migrate.
 pub type MigrateError {
@@ -71,6 +73,8 @@ pub type DatabaseFailure {
 /// The step of a run where the database failed, outside the SQL of a
 /// migration.
 pub type DatabaseStep {
+  /// Starting the connection pool from the config.
+  StartingPool
   /// Opening the connection.
   Connecting
   /// Taking the migration lock.
@@ -119,8 +123,8 @@ pub type FileReason {
   MissingEndMarker(line: Int)
   /// The file has text after its `--- migration:end` line.
   TextAfterEndMarker(line: Int)
-  /// A migration file has no down section, and missing down sections are
-  /// not allowed.
+  /// A migration file has no down section. Either missing down sections
+  /// are not allowed, or down was asked to revert this migration.
   MissingDownSection
 }
 
@@ -132,14 +136,18 @@ pub type FolderReason {
   /// The file could not be read. `reason` is the reason of the operating
   /// system, for example `"eacces"`.
   FileNotRead(reason: String)
+  /// A new migration file could not be written. `reason` is the reason
+  /// of the operating system, for example `"eexist"` for a file that is
+  /// there already.
+  FileNotWritten(reason: String)
   /// The file is not UTF-8 text.
   FileNotText
-  /// The name of a migration file is not a timestamp, a hyphen and a name
-  /// of lowercase letters, digits and underscores, ending in `.sql`, for
-  /// example `20260101090000-create_widgets.sql`. The
+  /// The name of a migration file is not a timestamp, a hyphen, then a
+  /// name of lowercase letters, digits and underscores, ending in `.sql`,
+  /// for example `20260101090000-create_widgets.sql`. The
   /// timestamp is a real UTC date and time, written `YYYYMMDDHHMMSS`.
   BadMigrationName
-  /// The name of a repeatable file is not a number, an underscore and a
+  /// The name of a repeatable file is not a number, an underscore, then a
   /// name of lowercase letters, digits and underscores, ending in `.sql`,
   /// for example `1_widget_kinds.sql`.
   BadRepeatableName
@@ -172,8 +180,25 @@ pub type PlanReason {
   /// The path of the error is the path that the file should have.
   AppliedFileMissing(migration: String, folder: String)
   /// A pending migration is older than the newest applied migration.
-  /// `newest_applied` is the name of that migration.
+  /// `newest_applied` is the name of that migration with its timestamp,
+  /// for example `20260102090000-add_widget_colors`.
   OutOfOrder(newest_applied: String)
+  /// Down is locked on this database, and the settings do not allow down
+  /// while it is locked. `locked_by` is the database role that locked it,
+  /// and `locked_reason` the reason of the lock, if it has one.
+  DownLocked(
+    locked_by: String,
+    locked_at: Timestamp,
+    locked_reason: Option(String),
+  )
+  /// A repair names a migration whose newest run did not fail.
+  NotFailed(migration: String)
+  /// A repair names a migration whose failed run is repaired already.
+  AlreadyRepaired(
+    migration: String,
+    repaired_by: String,
+    repaired_at: Timestamp,
+  )
 }
 
 /// The database refused a migration or a step of a run.
@@ -187,12 +212,15 @@ pub type DatabaseReason {
   MigrationNotRecorded(failure: DatabaseFailure)
   /// The database failed at a step of the run that belongs to no file.
   DatabaseStepFailed(step: DatabaseStep, failure: DatabaseFailure)
+  /// `_migrations` has rows that share a timestamp, so its tables were not
+  /// upgraded, and nothing was changed.
+  AppliedRowsShareTimestamp(rows: List(SharedTimestamp))
 }
 
 /// The path of the migration file, or of the migration folder, that the
 /// error belongs to. `None` for an error that has no cause.
 ///
-/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -210,8 +238,8 @@ pub type DatabaseReason {
 /// }
 /// ```
 pub fn migration_path(error: Error(MigrateError)) -> Option(String) {
-  cause(error)
-  |> then(error_path)
+  get_cause(error)
+  |> error_path
 }
 
 fn error_path(error: MigrateError) -> Option(String) {
@@ -221,7 +249,7 @@ fn error_path(error: MigrateError) -> Option(String) {
 /// The line of the migration file where the fault is, counted from 1, for
 /// a file that breaks the file format. `None` for every other error.
 ///
-/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find where a migration needs a fix <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/fault_location.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -239,8 +267,8 @@ fn error_path(error: MigrateError) -> Option(String) {
 /// }
 /// ```
 pub fn line_number(error: Error(MigrateError)) -> Option(Int) {
-  cause(error)
-  |> then(reason_line)
+  get_cause(error)
+  |> reason_line
 }
 
 fn reason_line(error: MigrateError) -> Option(Int) {
@@ -266,7 +294,7 @@ fn file_reason_line(reason: FileReason) -> Option(Int) {
 /// What the database said, for a migration or a step of a run that the
 /// database refused. `None` for every other error.
 ///
-/// ### Read the SQLSTATE of a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failed_sql_state.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the SQLSTATE of a failed migration <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/failed_sql_state.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -286,22 +314,23 @@ fn file_reason_line(reason: FileReason) -> Option(Int) {
 /// }
 /// ```
 pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
-  cause(error)
-  |> then(reason_failure)
+  get_cause(error)
+  |> reason_failure
 }
 
 fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
   case error.reason {
-    DatabaseFault(reason) -> Some(database_reason_failure(reason))
+    DatabaseFault(reason) -> database_reason_failure(reason)
     FileFault(..) | FolderFault(..) | PlanFault(..) -> None
   }
 }
 
-fn database_reason_failure(reason: DatabaseReason) -> DatabaseFailure {
+fn database_reason_failure(reason: DatabaseReason) -> Option(DatabaseFailure) {
   case reason {
     MigrationFailed(failure:, ..)
     | MigrationNotRecorded(failure:)
-    | DatabaseStepFailed(failure:, ..) -> failure
+    | DatabaseStepFailed(failure:, ..) -> Some(failure)
+    AppliedRowsShareTimestamp(..) -> None
   }
 }
 
@@ -318,10 +347,10 @@ const split_hint_text =
 /// fails with SQLSTATE 25001. The hint says to put each statement in its
 /// own file. `None` for every other error.
 ///
-/// ### Show the split hint with the message <a href="https://github.com/TrustBound/dream_migrate/blob/0.1.0/test/snippets/failure_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show the split hint with the message <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/failure_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_errors.{type Error, message}
+/// import dream_errors.{type Error, get_message}
 /// import dream_migrate/error.{type MigrateError, split_hint}
 /// import gleam/option.{None, Some}
 ///
@@ -329,8 +358,8 @@ const split_hint_text =
 /// /// to split the file when there is one.
 /// pub fn failure_text(error: Error(MigrateError)) -> String {
 ///   case split_hint(error) {
-///     Some(hint) -> message(error) <> "\n" <> hint
-///     None -> message(error)
+///     Some(hint) -> get_message(error) <> "\n" <> hint
+///     None -> get_message(error)
 ///   }
 /// }
 /// ```
@@ -346,8 +375,8 @@ pub fn split_hint(error: Error(MigrateError)) -> Option(String) {
 fn database_failure_of(
   error: Error(MigrateError),
 ) -> Option(#(Transaction, DatabaseFailure)) {
-  cause(error)
-  |> then(reason_transaction_failure)
+  get_cause(error)
+  |> reason_transaction_failure
 }
 
 fn reason_transaction_failure(

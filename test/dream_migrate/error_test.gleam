@@ -2,18 +2,19 @@
 //// its file and its line.
 
 import dream_migrate/database.{
-  AppliedMigration, ConnectFailed, HistoryRow, LockTimedOut,
+  AppliedMigration, ConfigInvalid, ConnectFailed, HistoryRow, LockTimedOut,
 }
 import dream_migrate/error.{
   Connecting, DatabaseFailure, InTransaction, NoTransaction, ReadingApplied,
-  ReadingHistory, TakingLock, UpgradingTables, WritingHistory,
+  ReadingHistory, StartingPool, TakingLock, UpgradingTables, WritingHistory,
 }
-import dream_migrate/error/messages.{
+import dream_migrate/internal/error/messages.{
   database_step_error, locked_connection_error, migrate_error_to_error,
+  shared_timestamps_error,
 }
-import dream_migrate/migration/folder.{Folder, read_folder}
-import dream_migrate/migration/plan.{plan_up}
-import dream_migrate/report.{Failed}
+import dream_migrate/internal/migration/folder.{Folder, read_folder}
+import dream_migrate/internal/migration/plan.{plan_up}
+import dream_migrate/report.{Failed, SharedTimestamp}
 import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_none, be_some, or_fail_with, should,
@@ -25,7 +26,7 @@ import fixtures/failed_migration.{
   not_recorded_migration,
 }
 import fixtures/plan_inputs.{
-  add_widget_color, applied_row, create_widgets, history_row,
+  add_widget_color, applied_row, create_widgets, day_one, day_two, history_row,
 }
 import fixtures/unreadable_folder.{unreadable_folder}
 import gleam/option.{None, Some}
@@ -289,6 +290,71 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a run that the history or the database stops", [
+      it("calls applied migrations that share a timestamp a conflict", fn() {
+        // Arrange
+        let rows = [
+          SharedTimestamp(created_at: day_one(), names: [
+            "create_widgets", "add_widget_color",
+          ]),
+        ]
+
+        // Act
+        let error = shared_timestamps_error(rows)
+
+        // Assert
+        error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("conflict")
+        |> or_fail_with("Expected a conflict")
+      }),
+      it(
+        "lists every pair of applied migrations that share a timestamp, and says nothing was changed",
+        fn() {
+          // Arrange
+          let rows = [
+            SharedTimestamp(created_at: day_one(), names: [
+              "create_widgets", "add_widget_color",
+            ]),
+            SharedTimestamp(created_at: day_two(), names: [
+              "add_widget_price", "add_widget_size",
+            ]),
+          ]
+
+          // Act
+          let error = shared_timestamps_error(rows)
+
+          // Assert
+          error
+          |> should
+          |> extract_message()
+          |> be_equal(
+            "these applied migrations share a timestamp, so nothing was changed: 2026-01-01T09:00:00Z create_widgets and add_widget_color; 2026-01-02T09:00:00Z add_widget_price and add_widget_size. Give each applied migration its own timestamp in _migrations",
+          )
+          |> or_fail_with("Expected both pairs in the message")
+        },
+      ),
+      it(
+        "gives no database failure for applied migrations that share a timestamp",
+        fn() {
+          // Arrange
+          let rows = [
+            SharedTimestamp(created_at: day_one(), names: [
+              "create_widgets", "add_widget_color",
+            ]),
+          ]
+
+          // Act
+          let error = shared_timestamps_error(rows)
+
+          // Assert
+          error
+          |> should
+          |> extract_database_failure()
+          |> be_none()
+          |> or_fail_with("Expected no database failure")
+        },
+      ),
       it("calls a missing file of an applied migration a conflict", fn() {
         // Arrange
         let applied = [applied_row(create_widgets())]
@@ -484,7 +550,7 @@ pub fn tests() -> TestSuite {
         |> be_error()
         |> extract_message()
         |> be_equal(
-          "priv/migrations/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 1111111111111111111111111111111111111111111111111111111111111111). Restore the file from git, or revert the migration",
+          "priv/migrations/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 1111111111111111111111111111111111111111111111111111111111111111). Restore the file from git, or revert the migration with changed files accepted",
         )
         |> or_fail_with("Expected the changed file message")
       }),
@@ -536,7 +602,7 @@ pub fn tests() -> TestSuite {
           |> be_error()
           |> extract_message()
           |> be_equal(
-            "priv/migrations/20260101090000-create_widgets.sql: is older than the newest applied migration, add_widget_color. Give it a new timestamp, or allow out of order",
+            "priv/migrations/20260101090000-create_widgets.sql: is older than the newest applied migration, 20260102090000-add_widget_color. Give it a new timestamp, or allow out of order",
           )
           |> or_fail_with("Expected the out of order message")
         },
@@ -602,6 +668,34 @@ pub fn tests() -> TestSuite {
         |> extract_kind_name()
         |> be_equal("unavailable")
         |> or_fail_with("Expected an unavailable error")
+      }),
+      it("calls a config that is not valid invalid", fn() {
+        // Arrange
+        let failure = ConfigInvalid(connection_refused())
+
+        // Act
+        let error = locked_connection_error(failure)
+
+        // Assert
+        error
+        |> should
+        |> extract_kind_name()
+        |> be_equal("invalid")
+        |> or_fail_with("Expected an invalid error")
+      }),
+      it("says that the database pool could not start", fn() {
+        // Arrange
+        let step = StartingPool
+
+        // Act
+        let error = database_step_error(step, connection_refused())
+
+        // Assert
+        error
+        |> should
+        |> extract_message()
+        |> be_equal("could not start the database pool: connection refused")
+        |> or_fail_with("Expected: could not start the database pool")
       }),
       it("calls a lock that timed out a timeout", fn() {
         // Arrange

@@ -1,5 +1,6 @@
 -module(dream_migrate_fixture_ffi).
--export([read_sql_files/1, read_text_file/1, make_unreadable_file/1]).
+-export([read_sql_files/1, read_text_file/1, make_unreadable_file/1,
+         make_empty_folder/1, unique_database_name/0]).
 
 %% The name and the text of each .sql file in a folder, in name order.
 read_sql_files(Folder) ->
@@ -21,3 +22,16 @@ make_unreadable_file(Folder) ->
     ok = file:write_file(Path, <<"--- migration:up\nSELECT 1;\n">>),
     ok = file:change_mode(Path, 0),
     Folder.
+
+%% Makes a folder with nothing in it, and gives its path. Whatever an
+%% earlier run left in it is deleted.
+make_empty_folder(Folder) ->
+    _ = file:del_dir_r(Folder),
+    ok = filelib:ensure_path(Folder),
+    Folder.
+
+%% A database name that no other test run uses.
+unique_database_name() ->
+    Number = erlang:unique_integer([positive]),
+    Time = os:system_time(microsecond),
+    iolist_to_binary(io_lib:format("dream_migrate_test_~b_~b", [Time, Number])).

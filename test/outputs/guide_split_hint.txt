@@ -1,0 +1,2 @@
+error: priv/migrations/20260102090000-index_widgets.sql: the database refused the migration: failed: CREATE INDEX CONCURRENTLY cannot run inside a transaction block (25001)
+hint: This file runs outside a transaction and holds more than one statement. Put each statement in its own file.

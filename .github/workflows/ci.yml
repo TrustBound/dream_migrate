@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -24,6 +26,10 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          # Dream Snippets compares the docs of each release with the files at
+          # its tag, so the job needs the full history with the tags.
+          fetch-depth: 0
 
       # Keep downloaded packages between runs, so gleam does not ask the Hex
       # API to resolve versions on every run. The key is unique per run; the
@@ -62,6 +68,11 @@ jobs:
 
       - name: Build project
         run: gleam build
+
+      - name: Start the PostgreSQL server
+        # The tests connect to PostgreSQL 16 at localhost:5436. This is the
+        # server of docker-compose.yml, the same as `make db-up`.
+        run: docker compose up -d --wait postgres
 
       - name: Run tests
         env:
