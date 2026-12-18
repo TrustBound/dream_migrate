@@ -10,13 +10,15 @@
 ////
 //// ```gleam
 //// import dream_errors.{type Error}
-//// import dream_migrate/error.{type MigrateError, line_number, migration_path}
+//// import dream_migrate/error.{
+////   type MigrateError, get_line_number, get_migration_path,
+//// }
 //// import gleam/int.{to_string}
 //// import gleam/option.{Some}
 ////
 //// /// Where a migration needs a fix, for a log line.
 //// pub fn fault_location(error: Error(MigrateError)) -> String {
-////   case migration_path(error), line_number(error) {
+////   case get_migration_path(error), get_line_number(error) {
 ////     Some(path), Some(line) -> path <> " line " <> to_string(line)
 ////     Some(path), _ -> path
 ////     _, _ -> "no migration file"
@@ -224,20 +226,22 @@ pub type DatabaseReason {
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_migrate/error.{type MigrateError, line_number, migration_path}
+/// import dream_migrate/error.{
+///   type MigrateError, get_line_number, get_migration_path,
+/// }
 /// import gleam/int.{to_string}
 /// import gleam/option.{Some}
 ///
 /// /// Where a migration needs a fix, for a log line.
 /// pub fn fault_location(error: Error(MigrateError)) -> String {
-///   case migration_path(error), line_number(error) {
+///   case get_migration_path(error), get_line_number(error) {
 ///     Some(path), Some(line) -> path <> " line " <> to_string(line)
 ///     Some(path), _ -> path
 ///     _, _ -> "no migration file"
 ///   }
 /// }
 /// ```
-pub fn migration_path(error: Error(MigrateError)) -> Option(String) {
+pub fn get_migration_path(error: Error(MigrateError)) -> Option(String) {
   get_cause(error)
   |> error_path
 }
@@ -253,20 +257,22 @@ fn error_path(error: MigrateError) -> Option(String) {
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
-/// import dream_migrate/error.{type MigrateError, line_number, migration_path}
+/// import dream_migrate/error.{
+///   type MigrateError, get_line_number, get_migration_path,
+/// }
 /// import gleam/int.{to_string}
 /// import gleam/option.{Some}
 ///
 /// /// Where a migration needs a fix, for a log line.
 /// pub fn fault_location(error: Error(MigrateError)) -> String {
-///   case migration_path(error), line_number(error) {
+///   case get_migration_path(error), get_line_number(error) {
 ///     Some(path), Some(line) -> path <> " line " <> to_string(line)
 ///     Some(path), _ -> path
 ///     _, _ -> "no migration file"
 ///   }
 /// }
 /// ```
-pub fn line_number(error: Error(MigrateError)) -> Option(Int) {
+pub fn get_line_number(error: Error(MigrateError)) -> Option(Int) {
   get_cause(error)
   |> reason_line
 }
@@ -299,13 +305,13 @@ fn file_reason_line(reason: FileReason) -> Option(Int) {
 /// ```gleam
 /// import dream_errors.{type Error}
 /// import dream_migrate/error.{
-///   type DatabaseFailure, type MigrateError, database_failure,
+///   type DatabaseFailure, type MigrateError, get_database_failure,
 /// }
 /// import gleam/option.{type Option, then}
 ///
 /// /// The SQLSTATE of a migration that the database refused.
 /// pub fn failed_sql_state(error: Error(MigrateError)) -> Option(String) {
-///   database_failure(error)
+///   get_database_failure(error)
 ///   |> then(sql_state)
 /// }
 ///
@@ -313,7 +319,9 @@ fn file_reason_line(reason: FileReason) -> Option(Int) {
 ///   failure.sql_state
 /// }
 /// ```
-pub fn database_failure(error: Error(MigrateError)) -> Option(DatabaseFailure) {
+pub fn get_database_failure(
+  error: Error(MigrateError),
+) -> Option(DatabaseFailure) {
   get_cause(error)
   |> reason_failure
 }

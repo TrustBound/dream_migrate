@@ -27,10 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `dream_migrate/error`: every failure is a `dream_errors.Error(MigrateError)`, the error type of Dream Errors 2.0.0.
   `MigrateError` keeps the path of the file or folder and the exact
   reason. `Reason` groups the reasons by family: `FileFault`,
-  `FolderFault`, `PlanFault` and `DatabaseFault`. `migration_path` and
-  `line_number` read them.
+  `FolderFault`, `PlanFault` and `DatabaseFault`. `get_migration_path` and
+  `get_line_number` read them.
 - `MigrationFailed` with `DatabaseFailure`: what the database said about a
-  migration that it refused. `database_failure` reads it, and `split_hint`
+  migration that it refused. `get_database_failure` reads it, and `split_hint`
   tells to split a no-transaction file that fails with SQLSTATE 25001.
 - Reading a migration folder: migration files in timestamp order, the
   `repeatable` folder in number order, and the lowercase sha256 of each

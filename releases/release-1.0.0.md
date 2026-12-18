@@ -63,7 +63,7 @@ A file named `{timestamp}-{name}.sql` has an up section, a down section, and an 
 - `dream_migrate/status`: `get_status`, with the state of each migration or repeatable file, the failed migration that blocks runs, and the down lock
 - `dream_migrate/settings`: `settings()` and its setters, from `folder` to `command`
 - `dream_migrate/postgres`: `postgres(config)`, the database of a Dream Postgres config
-- `dream_migrate/error`: every failure as a `dream_errors.Error(MigrateError)`, with `migration_path`, `line_number`, `database_failure` and `split_hint`
+- `dream_migrate/error`: every failure as a `dream_errors.Error(MigrateError)`, with `get_migration_path`, `get_line_number`, `get_database_failure` and `split_hint`
 
 ## Testing
 
@@ -72,11 +72,17 @@ A file named `{timestamp}-{name}.sql` has an up section, a down section, and an 
 - The tests prove lock contention, a killed run, a file outside a transaction and the split hint against the real server
 - The tests also run each code block of the README, the guide and the doc comments
 
-## Installing
+## Upgrading
+
+1.0.0 is the first release of Dream Migrate, so no earlier version needs an upgrade. An app that kept its migrations with cigogne keeps its `_migrations` table: the first run upgrades it in one transaction (see "The upgrade from cigogne" in the README). Add Dream Migrate to your project:
 
 ```sh
 gleam add dream_migrate
 ```
+
+### Migration Guide
+
+No code to change: there is no earlier version of Dream Migrate.
 
 ## Documentation
 
