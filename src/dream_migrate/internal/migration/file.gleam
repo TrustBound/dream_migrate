@@ -76,18 +76,18 @@ type Stage {
 /// what is wrong and the line where it is, counted from 1.
 pub fn parse_migration_file(text: String) -> Result(MigrationFile, FileReason) {
   text
-  |> file_lines
-  |> read_lines(1, BeforeUp)
+  |> split_file_lines
+  |> parse_lines(1, BeforeUp)
 }
 
-fn file_lines(text: String) -> List(String) {
+fn split_file_lines(text: String) -> List(String) {
   case ends_with(text, "\n") {
     True -> split(drop_end(text, 1), "\n")
     False -> split(text, "\n")
   }
 }
 
-fn read_lines(
+fn parse_lines(
   lines: List(String),
   number: Int,
   stage: Stage,
@@ -95,8 +95,8 @@ fn read_lines(
   case lines {
     [] -> finish(stage, number - 1)
     [line, ..rest] -> {
-      use next_stage <- try(read_line(stage, classify_line(line), number))
-      read_lines(rest, number + 1, next_stage)
+      use next_stage <- try(parse_line(stage, classify_line(line), number))
+      parse_lines(rest, number + 1, next_stage)
     }
   }
 }
@@ -119,20 +119,20 @@ fn classify_other_line(text: String, trimmed: String) -> Line {
   }
 }
 
-fn read_line(
+fn parse_line(
   stage: Stage,
   line: Line,
   number: Int,
 ) -> Result(Stage, FileReason) {
   case stage {
-    BeforeUp -> read_line_before_up(line, number)
-    InUp(section) -> read_line_in_up(section, line, number)
-    InDown(section) -> read_line_in_down(section, line, number)
-    AfterEnd(file) -> read_line_after_end(file, line, number)
+    BeforeUp -> parse_line_before_up(line, number)
+    InUp(section) -> parse_line_in_up(section, line, number)
+    InDown(section) -> parse_line_in_down(section, line, number)
+    AfterEnd(file) -> parse_line_after_end(file, line, number)
   }
 }
 
-fn read_line_before_up(line: Line, number: Int) -> Result(Stage, FileReason) {
+fn parse_line_before_up(line: Line, number: Int) -> Result(Stage, FileReason) {
   case line {
     BlankLine(..) -> Ok(BeforeUp)
     UpLine(transaction) -> Ok(InUp(UpSection(number, transaction, [])))
@@ -141,7 +141,7 @@ fn read_line_before_up(line: Line, number: Int) -> Result(Stage, FileReason) {
   }
 }
 
-fn read_line_in_up(
+fn parse_line_in_up(
   section: UpSection,
   line: Line,
   number: Int,
@@ -150,7 +150,7 @@ fn read_line_in_up(
     BlankLine(text) | SqlLine(text) ->
       Ok(InUp(UpSection(..section, lines: [text, ..section.lines])))
     DownLine -> start_down_section(section, number)
-    EndLine -> end_without_down_section(section)
+    EndLine -> handle_missing_down(section)
     UpLine(..) -> Error(MarkerOutOfPlace(number, up_marker))
     OtherMarkerLine(marker) -> Error(UnknownMarker(number, marker))
   }
@@ -160,23 +160,23 @@ fn start_down_section(
   section: UpSection,
   number: Int,
 ) -> Result(Stage, FileReason) {
-  use up <- try(up_sql(section))
+  use up <- try(format_up_sql(section))
   Ok(InDown(DownSection(number, section.transaction, up, [])))
 }
 
-fn end_without_down_section(section: UpSection) -> Result(Stage, FileReason) {
-  use up <- try(up_sql(section))
+fn handle_missing_down(section: UpSection) -> Result(Stage, FileReason) {
+  use up <- try(format_up_sql(section))
   Ok(AfterEnd(MigrationFile(up:, down: None, transaction: section.transaction)))
 }
 
-fn up_sql(section: UpSection) -> Result(String, FileReason) {
-  case section_sql(section.lines) {
+fn format_up_sql(section: UpSection) -> Result(String, FileReason) {
+  case format_section_sql(section.lines) {
     "" -> Error(EmptyUpSection(section.marker_line))
     sql -> Ok(sql)
   }
 }
 
-fn read_line_in_down(
+fn parse_line_in_down(
   section: DownSection,
   line: Line,
   number: Int,
@@ -184,15 +184,15 @@ fn read_line_in_down(
   case line {
     BlankLine(text) | SqlLine(text) ->
       Ok(InDown(DownSection(..section, lines: [text, ..section.lines])))
-    EndLine -> end_down_section(section)
+    EndLine -> handle_down_end(section)
     UpLine(..) -> Error(MarkerOutOfPlace(number, up_marker))
     DownLine -> Error(MarkerOutOfPlace(number, down_marker))
     OtherMarkerLine(marker) -> Error(UnknownMarker(number, marker))
   }
 }
 
-fn end_down_section(section: DownSection) -> Result(Stage, FileReason) {
-  case section_sql(section.lines) {
+fn handle_down_end(section: DownSection) -> Result(Stage, FileReason) {
+  case format_section_sql(section.lines) {
     "" -> Error(EmptyDownSection(section.marker_line))
     down ->
       Ok(
@@ -205,7 +205,7 @@ fn end_down_section(section: DownSection) -> Result(Stage, FileReason) {
   }
 }
 
-fn read_line_after_end(
+fn parse_line_after_end(
   file: MigrationFile,
   line: Line,
   number: Int,
@@ -219,7 +219,7 @@ fn read_line_after_end(
 
 /// The SQL of a section: its lines in file order, without the blank lines
 /// or spaces at its start and end.
-fn section_sql(reversed_lines: List(String)) -> String {
+fn format_section_sql(reversed_lines: List(String)) -> String {
   reversed_lines
   |> reverse
   |> join("\n")

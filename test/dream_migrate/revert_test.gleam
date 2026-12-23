@@ -6,12 +6,12 @@ import dream_migrate/error.{
   MissingDownSection, PlanFault,
 }
 import dream_migrate/migration.{
-  apply_migrations, revert_migration, validate_migrations,
+  apply_migrations, run_revert, validate_migrations,
 }
 import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{Applied, ChangedFile, Down, Ran, Report, Validation}
 import dream_migrate/settings.{
-  accept_changed_files, allow_missing_down, folder, settings,
+  folder, set_changed_files_accepted, set_missing_down_allowed, settings,
 }
 import dream_test/matchers.{
   be_equal, be_error, be_ok, be_some, or_fail_with, should,
@@ -149,8 +149,6 @@ pub fn tests() -> TestSuite {
       }),
       it("reverts nothing when no migration is applied", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = revert(config, "test/fixtures/runs/order_both")
 
@@ -317,12 +315,12 @@ pub fn tests() -> TestSuite {
         let accepting_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> accept_changed_files
+          |> set_changed_files_accepted
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         run_setup_sql(config, change_colors_hash_sql)
 
         // Act
-        let report = revert_migration(postgres(config), accepting_settings)
+        let report = run_revert(postgres(config), accepting_settings)
 
         // Assert
         report
@@ -346,10 +344,10 @@ pub fn tests() -> TestSuite {
         let accepting_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> accept_changed_files
+          |> set_changed_files_accepted
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         run_setup_sql(config, change_colors_hash_sql)
-        let _reverted = revert_migration(postgres(config), accepting_settings)
+        let _reverted = run_revert(postgres(config), accepting_settings)
 
         // Act
         let row = read_texts(config, accepted_sql)
@@ -366,9 +364,9 @@ pub fn tests() -> TestSuite {
         let accepting_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> accept_changed_files
+          |> set_changed_files_accepted
         let _applied = migrate(config, "test/fixtures/runs/order_both")
-        let _reverted = revert_migration(postgres(config), accepting_settings)
+        let _reverted = run_revert(postgres(config), accepting_settings)
 
         // Act
         let row = read_texts(config, accepted_sql)
@@ -385,10 +383,10 @@ pub fn tests() -> TestSuite {
         let accepting_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> accept_changed_files
+          |> set_changed_files_accepted
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         run_setup_sql(config, change_colors_hash_sql)
-        let _reverted = revert_migration(postgres(config), accepting_settings)
+        let _reverted = run_revert(postgres(config), accepting_settings)
         let _applied_again = migrate(config, "test/fixtures/runs/order_both")
 
         // Act
@@ -408,7 +406,7 @@ pub fn tests() -> TestSuite {
         let accepting_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> accept_changed_files
+          |> set_changed_files_accepted
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         run_setup_sql(config, change_colors_hash_sql)
 
@@ -435,7 +433,7 @@ pub fn tests() -> TestSuite {
         let accepting_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> accept_changed_files
+          |> set_changed_files_accepted
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         run_setup_sql(config, change_colors_hash_sql)
 
@@ -471,11 +469,11 @@ pub fn tests() -> TestSuite {
         let missing_down_settings =
           settings()
           |> folder("test/fixtures/folders/missing_down")
-          |> allow_missing_down
+          |> set_missing_down_allowed
         let _applied = apply_migrations(postgres(config), missing_down_settings)
 
         // Act
-        let report = revert_migration(postgres(config), missing_down_settings)
+        let report = run_revert(postgres(config), missing_down_settings)
 
         // Assert
         report

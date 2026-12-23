@@ -24,7 +24,7 @@ import dream_migrate/cli.{run_command_line}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, settings}
 import dream_postgres/config.{
-  NoTimeout, database, default_config, query_timeout, user,
+  NoTimeout, database, default_config, set_query_timeout, user,
 }
 
 /// The migration module of an app, `src/app/migrate.gleam`. Run it with
@@ -34,7 +34,7 @@ pub fn main() -> Nil {
     default_config()
     |> database("app")
     |> user("migrator")
-    |> query_timeout(NoTimeout)
+    |> set_query_timeout(NoTimeout)
     |> postgres
   run_command_line(
     settings() |> command("gleam run -m app/migrate --"),
@@ -59,7 +59,7 @@ A file named `{timestamp}-{name}.sql` has an up section, a down section, and an 
 
 ### The library
 
-- `dream_migrate/migration`: `apply_migrations`, `revert_migration`, `repair_migration`, `lock_down`, `unlock_down`, `validate_migrations` and `create_migration`
+- `dream_migrate/migration`: `apply_migrations`, `run_revert`, `run_repair`, `set_down_lock`, `remove_down_lock`, `validate_migrations` and `create_migration`
 - `dream_migrate/status`: `get_status`, with the state of each migration or repeatable file, the failed migration that blocks runs, and the down lock
 - `dream_migrate/settings`: `settings()` and its setters, from `folder` to `command`
 - `dream_migrate/postgres`: `postgres(config)`, the database of a Dream Postgres config
@@ -67,7 +67,7 @@ A file named `{timestamp}-{name}.sql` has an up section, a down section, and an 
 
 ## Testing
 
-- 470 tests, 0 failed, 100.0% line coverage (1121/1121 lines). The run took 31.5 seconds. Mode: one `gleam test` with line coverage on, against PostgreSQL 16.16 in Docker. Machine: Apple M1 Max, 10 cores, 64 GB, macOS 26.5.1, OTP 29, Gleam 1.19.2
+- On a Mac13,1, all 471 tests passed against PostgreSQL 16. The run covered all 1,111 executable source lines with Gleam 1.19.2.
 - The tests run the command line in a new BEAM, so the exit codes and the lines that end the program count toward the coverage
 - The tests prove lock contention, a killed run, a file outside a transaction and the split hint against the real server
 - The tests also run each code block of the README, the guide and the doc comments
@@ -82,7 +82,32 @@ gleam add dream_migrate
 
 ### Migration Guide
 
-No code to change: there is no earlier version of Dream Migrate.
+This is the first Hex release. Applications using the pre-release Git revision must update imports and calls. The command-line flags, migration file format and history schema are unchanged.
+
+| Previous function | Current function |
+| --- | --- |
+| `revert_migration` | `run_revert` |
+| `repair_migration` | `run_repair` |
+| `lock_down` | `set_down_lock` |
+| `unlock_down` | `remove_down_lock` |
+| `statement_timeout_milliseconds` | `set_statement_timeout_milliseconds` |
+| `lock_timeout_milliseconds` | `set_lock_timeout_milliseconds` |
+| `allow_locked_down` | `set_locked_down_allowed` |
+| `accept_changed_files` | `set_changed_files_accepted` |
+| `allow_missing_down` | `set_missing_down_allowed` |
+| `allow_out_of_order` | `set_out_of_order_allowed` |
+
+For example, change `settings() |> allow_out_of_order()` to `settings() |> set_out_of_order_allowed()`. Use `run_revert(database, settings())` for a rollback. Inspect the returned Dream Errors 2 value before retrying a failure. Preserve its migration cause and any PostgreSQL details.
+
+When you supply your own `Database`, move the connection argument to the end of these five callbacks.
+
+| Callback | Previous arguments | Current arguments |
+| --- | --- | --- |
+| `start_run` | `connection, run` | `run, connection` |
+| `write_lock_row` | `connection, action, reason` | `action, reason, connection` |
+| `finish_run` | `connection, end` | `end, connection` |
+| `run_in_transaction` | `connection, step` | `step, connection` |
+| `run_without_transaction` | `connection, step` | `step, connection` |
 
 ## Documentation
 

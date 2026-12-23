@@ -6,13 +6,40 @@ import dream_migrate/database.{
   type AppliedMigration, type HistoryRow, type NewRun, AppliedMigration,
   HistoryRow, NewRun,
 }
-import dream_migrate/error.{type DatabaseFailure, DatabaseFailure, InTransaction}
-import dream_migrate/internal/migration/folder.{
-  type Migration, type Repeatable, Migration, Repeatable,
+import dream_migrate/error.{
+  type DatabaseFailure, type Transaction, DatabaseFailure, InTransaction,
 }
 import dream_migrate/report.{Applied, Running, Up}
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp.{type Timestamp, from_unix_seconds}
+
+/// SQL fixture inputs and the data we expect the driver to receive.
+pub type Migration {
+  Migration(
+    path: String,
+    created_at: Timestamp,
+    name: String,
+    name_with_timestamp: String,
+    sha256: String,
+    up: String,
+    down: Option(String),
+    transaction: Transaction,
+  )
+}
+
+pub type Repeatable {
+  Repeatable(
+    path: String,
+    number: Int,
+    name: String,
+    sha256: String,
+    up: String,
+  )
+}
+
+pub type Folder {
+  Folder(migrations: List(Migration), repeatables: List(Repeatable))
+}
 
 /// 2026-01-01 09:00:00 UTC.
 pub fn day_one() -> Timestamp {
@@ -36,7 +63,7 @@ pub fn create_widgets() -> Migration {
     created_at: day_one(),
     name: "create_widgets",
     name_with_timestamp: "20260101090000-create_widgets",
-    sha256: "1111111111111111111111111111111111111111111111111111111111111111",
+    sha256: "261d1ad5a886f2c76acf5cfcf874c893ea0af0377b67c32a26dc9806f0d67e35",
     up: "CREATE TABLE widgets (id bigint);",
     down: Some("DROP TABLE widgets;"),
     transaction: InTransaction,
@@ -55,7 +82,7 @@ pub fn add_widget_color() -> Migration {
     created_at: day_two(),
     name: "add_widget_color",
     name_with_timestamp: "20260102090000-add_widget_color",
-    sha256: "2222222222222222222222222222222222222222222222222222222222222222",
+    sha256: "c3ffe34260e03fe770872d9a6588da08bb8ef9dec7377b32e9460e8d26dc3743",
     up: "ALTER TABLE widgets ADD COLUMN color text;",
     down: Some("ALTER TABLE widgets DROP COLUMN color;"),
     transaction: InTransaction,
@@ -68,7 +95,7 @@ pub fn widget_kinds() -> Repeatable {
     path: "priv/migrations/repeatable/1_widget_kinds.sql",
     number: 1,
     name: "1_widget_kinds",
-    sha256: "3333333333333333333333333333333333333333333333333333333333333333",
+    sha256: "4944b6d2e7d581f1f6e85bd0726c49ad89fc6bdbf9a5b676c39319f83be9301a",
     up: "INSERT INTO widget_kinds (id) VALUES ('gear') ON CONFLICT DO NOTHING;",
   )
 }

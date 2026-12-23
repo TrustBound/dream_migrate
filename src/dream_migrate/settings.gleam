@@ -6,8 +6,8 @@
 ////
 //// ```gleam
 //// import dream_migrate/settings.{
-////   type Settings, folder, lock_timeout_milliseconds, settings,
-////   statement_timeout_milliseconds,
+////   type Settings, folder, set_lock_timeout_milliseconds,
+////   set_statement_timeout_milliseconds, settings,
 //// }
 ////
 //// /// The settings of an app that keeps its migrations in `db/migrations`,
@@ -16,8 +16,8 @@
 //// pub fn app_settings() -> Settings {
 ////   settings()
 ////   |> folder("db/migrations")
-////   |> lock_timeout_milliseconds(10_000)
-////   |> statement_timeout_milliseconds(900_000)
+////   |> set_lock_timeout_milliseconds(10_000)
+////   |> set_statement_timeout_milliseconds(900_000)
 //// }
 //// ```
 
@@ -25,6 +25,7 @@ import gleam/option.{type Option, None, Some}
 
 /// How Dream Migrate reads and applies migrations.
 pub type Settings {
+  /// Choose file locations, timeouts and the policies for a run.
   Settings(
     /// The migration folder.
     folder: String,
@@ -57,8 +58,8 @@ pub type Settings {
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, folder, lock_timeout_milliseconds, settings,
-///   statement_timeout_milliseconds,
+///   type Settings, folder, set_lock_timeout_milliseconds,
+///   set_statement_timeout_milliseconds, settings,
 /// }
 ///
 /// /// The settings of an app that keeps its migrations in `db/migrations`,
@@ -67,8 +68,8 @@ pub type Settings {
 /// pub fn app_settings() -> Settings {
 ///   settings()
 ///   |> folder("db/migrations")
-///   |> lock_timeout_milliseconds(10_000)
-///   |> statement_timeout_milliseconds(900_000)
+///   |> set_lock_timeout_milliseconds(10_000)
+///   |> set_statement_timeout_milliseconds(900_000)
 /// }
 /// ```
 pub fn settings() -> Settings {
@@ -90,8 +91,8 @@ pub fn settings() -> Settings {
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, folder, lock_timeout_milliseconds, settings,
-///   statement_timeout_milliseconds,
+///   type Settings, folder, set_lock_timeout_milliseconds,
+///   set_statement_timeout_milliseconds, settings,
 /// }
 ///
 /// /// The settings of an app that keeps its migrations in `db/migrations`,
@@ -100,8 +101,8 @@ pub fn settings() -> Settings {
 /// pub fn app_settings() -> Settings {
 ///   settings()
 ///   |> folder("db/migrations")
-///   |> lock_timeout_milliseconds(10_000)
-///   |> statement_timeout_milliseconds(900_000)
+///   |> set_lock_timeout_milliseconds(10_000)
+///   |> set_statement_timeout_milliseconds(900_000)
 /// }
 /// ```
 pub fn folder(current: Settings, path: String) -> Settings {
@@ -114,8 +115,8 @@ pub fn folder(current: Settings, path: String) -> Settings {
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, folder, lock_timeout_milliseconds, settings,
-///   statement_timeout_milliseconds,
+///   type Settings, folder, set_lock_timeout_milliseconds,
+///   set_statement_timeout_milliseconds, settings,
 /// }
 ///
 /// /// The settings of an app that keeps its migrations in `db/migrations`,
@@ -124,11 +125,11 @@ pub fn folder(current: Settings, path: String) -> Settings {
 /// pub fn app_settings() -> Settings {
 ///   settings()
 ///   |> folder("db/migrations")
-///   |> lock_timeout_milliseconds(10_000)
-///   |> statement_timeout_milliseconds(900_000)
+///   |> set_lock_timeout_milliseconds(10_000)
+///   |> set_statement_timeout_milliseconds(900_000)
 /// }
 /// ```
-pub fn lock_timeout_milliseconds(
+pub fn set_lock_timeout_milliseconds(
   current: Settings,
   milliseconds: Int,
 ) -> Settings {
@@ -142,8 +143,8 @@ pub fn lock_timeout_milliseconds(
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, folder, lock_timeout_milliseconds, settings,
-///   statement_timeout_milliseconds,
+///   type Settings, folder, set_lock_timeout_milliseconds,
+///   set_statement_timeout_milliseconds, settings,
 /// }
 ///
 /// /// The settings of an app that keeps its migrations in `db/migrations`,
@@ -152,11 +153,11 @@ pub fn lock_timeout_milliseconds(
 /// pub fn app_settings() -> Settings {
 ///   settings()
 ///   |> folder("db/migrations")
-///   |> lock_timeout_milliseconds(10_000)
-///   |> statement_timeout_milliseconds(900_000)
+///   |> set_lock_timeout_milliseconds(10_000)
+///   |> set_statement_timeout_milliseconds(900_000)
 /// }
 /// ```
-pub fn statement_timeout_milliseconds(
+pub fn set_statement_timeout_milliseconds(
   current: Settings,
   milliseconds: Int,
 ) -> Settings {
@@ -170,32 +171,32 @@ pub fn statement_timeout_milliseconds(
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-///   allow_out_of_order, settings,
+///   type Settings, set_changed_files_accepted, set_locked_down_allowed,
+///   set_missing_down_allowed, set_out_of_order_allowed, settings,
 /// }
 ///
 /// /// The settings of a hotfix that reaches production before older
 /// /// migrations: it runs out of order, and every use is recorded.
 /// pub fn hotfix_settings() -> Settings {
 ///   settings()
-///   |> allow_out_of_order
+///   |> set_out_of_order_allowed
 /// }
 ///
 /// /// The settings to revert a migration on a locked database after its file
 /// /// changed.
 /// pub fn revert_settings() -> Settings {
 ///   settings()
-///   |> allow_locked_down
-///   |> accept_changed_files
+///   |> set_locked_down_allowed
+///   |> set_changed_files_accepted
 /// }
 ///
 /// /// The settings of an app whose migrations need no down section.
 /// pub fn forward_only_settings() -> Settings {
 ///   settings()
-///   |> allow_missing_down
+///   |> set_missing_down_allowed
 /// }
 /// ```
-pub fn allow_out_of_order(current: Settings) -> Settings {
+pub fn set_out_of_order_allowed(current: Settings) -> Settings {
   Settings(..current, allow_out_of_order: True)
 }
 
@@ -206,32 +207,32 @@ pub fn allow_out_of_order(current: Settings) -> Settings {
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-///   allow_out_of_order, settings,
+///   type Settings, set_changed_files_accepted, set_locked_down_allowed,
+///   set_missing_down_allowed, set_out_of_order_allowed, settings,
 /// }
 ///
 /// /// The settings of a hotfix that reaches production before older
 /// /// migrations: it runs out of order, and every use is recorded.
 /// pub fn hotfix_settings() -> Settings {
 ///   settings()
-///   |> allow_out_of_order
+///   |> set_out_of_order_allowed
 /// }
 ///
 /// /// The settings to revert a migration on a locked database after its file
 /// /// changed.
 /// pub fn revert_settings() -> Settings {
 ///   settings()
-///   |> allow_locked_down
-///   |> accept_changed_files
+///   |> set_locked_down_allowed
+///   |> set_changed_files_accepted
 /// }
 ///
 /// /// The settings of an app whose migrations need no down section.
 /// pub fn forward_only_settings() -> Settings {
 ///   settings()
-///   |> allow_missing_down
+///   |> set_missing_down_allowed
 /// }
 /// ```
-pub fn accept_changed_files(current: Settings) -> Settings {
+pub fn set_changed_files_accepted(current: Settings) -> Settings {
   Settings(..current, accept_changed_files: True)
 }
 
@@ -241,32 +242,32 @@ pub fn accept_changed_files(current: Settings) -> Settings {
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-///   allow_out_of_order, settings,
+///   type Settings, set_changed_files_accepted, set_locked_down_allowed,
+///   set_missing_down_allowed, set_out_of_order_allowed, settings,
 /// }
 ///
 /// /// The settings of a hotfix that reaches production before older
 /// /// migrations: it runs out of order, and every use is recorded.
 /// pub fn hotfix_settings() -> Settings {
 ///   settings()
-///   |> allow_out_of_order
+///   |> set_out_of_order_allowed
 /// }
 ///
 /// /// The settings to revert a migration on a locked database after its file
 /// /// changed.
 /// pub fn revert_settings() -> Settings {
 ///   settings()
-///   |> allow_locked_down
-///   |> accept_changed_files
+///   |> set_locked_down_allowed
+///   |> set_changed_files_accepted
 /// }
 ///
 /// /// The settings of an app whose migrations need no down section.
 /// pub fn forward_only_settings() -> Settings {
 ///   settings()
-///   |> allow_missing_down
+///   |> set_missing_down_allowed
 /// }
 /// ```
-pub fn allow_locked_down(current: Settings) -> Settings {
+pub fn set_locked_down_allowed(current: Settings) -> Settings {
   Settings(..current, allow_locked_down: True)
 }
 
@@ -277,32 +278,32 @@ pub fn allow_locked_down(current: Settings) -> Settings {
 ///
 /// ```gleam
 /// import dream_migrate/settings.{
-///   type Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-///   allow_out_of_order, settings,
+///   type Settings, set_changed_files_accepted, set_locked_down_allowed,
+///   set_missing_down_allowed, set_out_of_order_allowed, settings,
 /// }
 ///
 /// /// The settings of a hotfix that reaches production before older
 /// /// migrations: it runs out of order, and every use is recorded.
 /// pub fn hotfix_settings() -> Settings {
 ///   settings()
-///   |> allow_out_of_order
+///   |> set_out_of_order_allowed
 /// }
 ///
 /// /// The settings to revert a migration on a locked database after its file
 /// /// changed.
 /// pub fn revert_settings() -> Settings {
 ///   settings()
-///   |> allow_locked_down
-///   |> accept_changed_files
+///   |> set_locked_down_allowed
+///   |> set_changed_files_accepted
 /// }
 ///
 /// /// The settings of an app whose migrations need no down section.
 /// pub fn forward_only_settings() -> Settings {
 ///   settings()
-///   |> allow_missing_down
+///   |> set_missing_down_allowed
 /// }
 /// ```
-pub fn allow_missing_down(current: Settings) -> Settings {
+pub fn set_missing_down_allowed(current: Settings) -> Settings {
   Settings(..current, allow_missing_down: True)
 }
 

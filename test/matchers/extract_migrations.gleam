@@ -1,5 +1,5 @@
-import dream_migrate/internal/migration/folder.{type Folder, type Migration}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
+import fixtures/plan_inputs.{type Folder, type Migration}
 
 /// The migration files of a folder, in the order that they run.
 pub fn extract_migrations(

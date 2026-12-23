@@ -70,13 +70,13 @@ fn parse_command(
   command: String,
   rest: List(String),
 ) -> Result(Command, ArgumentError) {
-  use name <- try(command_name(command))
-  use words <- try(read_words(rest))
-  use Nil <- try(refuse_not_taken(name, words))
+  use name <- try(get_command_name(command))
+  use words <- try(parse_words(rest))
+  use Nil <- try(validate_arguments(name, words))
   build_command(name, words)
 }
 
-fn command_name(command: String) -> Result(CommandName, ArgumentError) {
+fn get_command_name(command: String) -> Result(CommandName, ArgumentError) {
   case command {
     "migrate" -> Ok(Migrate)
     "status" -> Ok(Status)
@@ -90,7 +90,7 @@ fn command_name(command: String) -> Result(CommandName, ArgumentError) {
   }
 }
 
-fn command_word(name: CommandName) -> String {
+fn get_command_word(name: CommandName) -> String {
   case name {
     Migrate -> "migrate"
     Status -> "status"
@@ -104,7 +104,7 @@ fn command_word(name: CommandName) -> String {
 }
 
 /// The flags that a command takes.
-fn command_flags(name: CommandName) -> List(String) {
+fn get_command_flags(name: CommandName) -> List(String) {
   case name {
     Migrate -> ["--allow-out-of-order"]
     Status -> ["--json"]
@@ -115,32 +115,33 @@ fn command_flags(name: CommandName) -> List(String) {
 }
 
 /// Whether a command takes a name after it.
-fn takes_name(name: CommandName) -> Bool {
+fn has_name_argument(name: CommandName) -> Bool {
   name == Repair || name == Create
 }
 
-fn read_words(arguments: List(String)) -> Result(List(Word), ArgumentError) {
+fn parse_words(arguments: List(String)) -> Result(List(Word), ArgumentError) {
   case arguments {
     [] -> Ok([])
-    [flag, text, ..rest] if flag == reason_flag -> read_reason(text, rest)
+    [flag, text, ..rest] if flag == reason_flag -> parse_reason(text, rest)
     [flag] if flag == reason_flag -> Error(ReasonWithoutText)
-    [word, ..rest] -> read_words(rest) |> result.map(prepend(_, word_of(word)))
+    [word, ..rest] ->
+      parse_words(rest) |> result.map(prepend(_, get_word(word)))
   }
 }
 
-fn read_reason(
+fn parse_reason(
   text: String,
   rest: List(String),
 ) -> Result(List(Word), ArgumentError) {
   use <- guard(starts_with(text, "--"), Error(ReasonWithoutText))
-  read_words(rest) |> result.map(prepend(_, ReasonWord(text)))
+  parse_words(rest) |> result.map(prepend(_, ReasonWord(text)))
 }
 
 fn prepend(words: List(Word), word: Word) -> List(Word) {
   [word, ..words]
 }
 
-fn word_of(argument: String) -> Word {
+fn get_word(argument: String) -> Word {
   case starts_with(argument, "--") {
     True -> FlagWord(argument)
     False -> NameWord(argument)
@@ -149,28 +150,28 @@ fn word_of(argument: String) -> Word {
 
 /// Refuses the first flag that the command does not take, then the first
 /// name that it does not take.
-fn refuse_not_taken(
+fn validate_arguments(
   name: CommandName,
   words: List(Word),
 ) -> Result(Nil, ArgumentError) {
-  let flags = command_flags(name)
-  let extra_names = drop(filter_map(words, name_text), name_count(name))
-  case find(map(words, flag_text), is_not_taken(_, flags)), extra_names {
+  let flags = get_command_flags(name)
+  let extra_names = drop(filter_map(words, format_name_text), count_names(name))
+  case find(map(words, format_flag_text), is_not_taken(_, flags)), extra_names {
     Ok(flag), _ | Error(Nil), [flag, ..] ->
-      Error(NotTaken(command: command_word(name), word: flag, takes: flags))
+      Error(NotTaken(command: get_command_word(name), word: flag, takes: flags))
     Error(Nil), [] -> Ok(Nil)
   }
 }
 
-fn name_count(name: CommandName) -> Int {
-  case takes_name(name) {
+fn count_names(name: CommandName) -> Int {
+  case has_name_argument(name) {
     True -> 1
     False -> 0
   }
 }
 
 /// The flag of a word: `--reason` for a reason, and `""` for a name.
-fn flag_text(word: Word) -> String {
+fn format_flag_text(word: Word) -> String {
   case word {
     FlagWord(flag:) -> flag
     ReasonWord(..) -> reason_flag
@@ -182,14 +183,14 @@ fn is_not_taken(flag: String, flags: List(String)) -> Bool {
   flag != "" && !contains(flags, flag)
 }
 
-fn name_text(word: Word) -> Result(String, Nil) {
+fn format_name_text(word: Word) -> Result(String, Nil) {
   case word {
     NameWord(name:) -> Ok(name)
     FlagWord(..) | ReasonWord(..) -> Error(Nil)
   }
 }
 
-fn reason_text(word: Word) -> Result(String, Nil) {
+fn format_reason_text(word: Word) -> Result(String, Nil) {
   case word {
     ReasonWord(text:) -> Ok(text)
     FlagWord(..) | NameWord(..) -> Error(Nil)
@@ -215,14 +216,14 @@ fn build_command(
         allow_locked_down: has_flag(words, "--allow-locked-down"),
         accept_changed_files: has_flag(words, "--accept-changed-files"),
       ))
-    LockDown -> Ok(LockDownCommand(reason: reason_of(words)))
-    UnlockDown -> Ok(UnlockDownCommand(reason: reason_of(words)))
+    LockDown -> Ok(LockDownCommand(reason: get_reason(words)))
+    UnlockDown -> Ok(UnlockDownCommand(reason: get_reason(words)))
     Repair ->
-      name_of(words)
+      get_name(words)
       |> replace_error(RepairWithoutName)
-      |> result.map(repair_command(_, reason_of(words)))
+      |> result.map(repair_command(_, get_reason(words)))
     Create ->
-      name_of(words)
+      get_name(words)
       |> replace_error(CreateWithoutName)
       |> result.map(create_command)
   }
@@ -233,12 +234,12 @@ fn has_flag(words: List(Word), flag: String) -> Bool {
 }
 
 /// The text of the last `--reason`, if any.
-fn reason_of(words: List(Word)) -> Option(String) {
-  filter_map(words, reason_text) |> last |> from_result
+fn get_reason(words: List(Word)) -> Option(String) {
+  filter_map(words, format_reason_text) |> last |> from_result
 }
 
-fn name_of(words: List(Word)) -> Result(String, Nil) {
-  first(filter_map(words, name_text))
+fn get_name(words: List(Word)) -> Result(String, Nil) {
+  first(filter_map(words, format_name_text))
 }
 
 fn repair_command(migration: String, reason: Option(String)) -> Command {

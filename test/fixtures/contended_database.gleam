@@ -4,7 +4,6 @@
 import dream_errors.{type Error}
 import dream_migrate/database.{type Database, Database}
 import dream_migrate/error.{type MigrateError}
-import dream_migrate/internal/postgres/lock.{with_locked_connection}
 import dream_migrate/migration.{apply_migrations}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{type Report}
@@ -31,20 +30,20 @@ pub fn contended_database(
   second: SecondApply,
 ) -> Database(Connection) {
   Database(..postgres(config), with_locked_connection: fn(settings, next) {
-    with_locked_connection(config, settings, second_apply_then(
-      _,
+    postgres(config).with_locked_connection(settings, second_apply_then(
       config,
       second,
-      next,
+      _,
+      run: next,
     ))
   })
 }
 
 fn second_apply_then(
-  connection: Connection,
   config: Config,
   second: SecondApply,
-  next: fn(Connection) -> a,
+  connection: Connection,
+  run next: fn(Connection) -> a,
 ) -> a {
   send(second.results, apply_migrations(postgres(config), second.settings))
   next(connection)

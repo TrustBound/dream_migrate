@@ -1,9 +1,9 @@
 //// The status as text: the counts, then only what needs attention, then
 //// the down lock. Times are RFC 3339 in UTC, to the second.
 
-import dream_migrate/internal/error/messages.{lock_by_text}
-import dream_migrate/internal/migration/plan.{timestamp_digits}
-import dream_migrate/internal/status/json.{time_text}
+import dream_migrate/internal/error/messages.{format_lock_by_text}
+import dream_migrate/internal/migration/plan.{get_timestamp_digits}
+import dream_migrate/internal/status/json.{format_time_text}
 import dream_migrate/report.{type LockChange, type SharedTimestamp, LockDown}
 import dream_migrate/status.{
   type DownLock, type Entry, type Status, Applied, Changed, Failed, Locked,
@@ -16,18 +16,18 @@ import gleam/string.{join}
 import gleam/time/timestamp.{type Timestamp}
 
 /// The lines of `status`: two lines when nothing needs attention.
-pub fn status_lines(status: Status) -> List(String) {
+pub fn format_status_lines(status: Status) -> List(String) {
   flatten([
-    [full_counts_line(status)],
-    attention_lines(status, []),
-    [down_line(status.down)],
+    [format_full_counts_line(status)],
+    format_attention_lines(status, []),
+    [format_down_line(status.down)],
   ])
 }
 
 /// What needs attention, each section after a blank line, then what blocks
 /// runs. Nothing when nothing needs attention. `shared_timestamps` are the
 /// applied migrations that share a timestamp, which only a check finds.
-pub fn attention_lines(
+pub fn format_attention_lines(
   status: Status,
   shared_timestamps: List(SharedTimestamp),
 ) -> List(String) {
@@ -35,38 +35,64 @@ pub fn attention_lines(
     flatten([
       section(
         "pending:",
-        flat_map(filter(status.migrations, is_pending), name_lines),
+        flat_map(filter(status.migrations, is_pending), format_name_lines),
       ),
       section(
         "changed after it was applied:",
-        flat_map(status.migrations, changed_lines),
+        flat_map(status.migrations, format_changed_lines),
       ),
       section(
         "applied, but the file is missing:",
-        flat_map(status.migrations, missing_lines),
+        flat_map(status.migrations, format_missing_lines),
       ),
       section(
         "removed repeatable files:",
-        flat_map(status.migrations, removed_lines),
+        flat_map(status.migrations, format_removed_lines),
       ),
       section(
         "applied migrations that share a timestamp:",
-        map(shared_timestamps, shared_timestamp_line),
+        map(shared_timestamps, format_shared_timestamp_line),
       ),
     ])
-  flatten([sections, blocked_lines(status.blocked_by, is_empty(sections))])
+  flatten([
+    sections,
+    format_blocked_lines(status.blocked_by, is_empty(sections)),
+  ])
 }
 
 /// `applied: 71, pending: 1`, for the result of a run.
-pub fn counts_line(status: Status) -> String {
+pub fn format_counts_line(status: Status) -> String {
   "applied: "
   <> to_string(count(status, is_applied))
   <> ", pending: "
   <> to_string(count(status, is_pending))
 }
 
-fn full_counts_line(status: Status) -> String {
-  counts_line(status)
+/// `down: locked (by migrator at 2026-12-01T09:14:03Z)`, or unlocked.
+pub fn format_down_line(down: DownLock) -> String {
+  case down {
+    Locked(by:, at:, reason:) ->
+      "down: locked " <> format_lock_by_text(by, at, reason)
+    Unlocked(by:, at:, reason:) ->
+      "down: unlocked " <> format_lock_by_text(by, at, reason)
+    NeverLocked -> "down: unlocked"
+  }
+}
+
+/// The line of a lock or unlock row that a run wrote.
+pub fn format_lock_change_line(change: LockChange) -> String {
+  case change.action {
+    LockDown ->
+      "down: locked "
+      <> format_lock_by_text(change.by, change.at, change.reason)
+    _ ->
+      "down: unlocked "
+      <> format_lock_by_text(change.by, change.at, change.reason)
+  }
+}
+
+fn format_full_counts_line(status: Status) -> String {
+  format_counts_line(status)
   <> ", changed: "
   <> to_string(count(status, is_changed))
   <> ", missing: "
@@ -126,11 +152,11 @@ fn section(title: String, lines: List(String)) -> List(String) {
   }
 }
 
-fn name_lines(entry: Entry) -> List(String) {
+fn format_name_lines(entry: Entry) -> List(String) {
   ["  " <> entry.name]
 }
 
-fn changed_lines(entry: Entry) -> List(String) {
+fn format_changed_lines(entry: Entry) -> List(String) {
   case entry.state {
     Changed(applied_sha256:, file_sha256:) -> [
       "  " <> entry.name,
@@ -141,45 +167,55 @@ fn changed_lines(entry: Entry) -> List(String) {
   }
 }
 
-fn missing_lines(entry: Entry) -> List(String) {
+fn format_missing_lines(entry: Entry) -> List(String) {
   case entry.state {
     Missing -> [
-      "  " <> entry.name <> applied_at_text("applied at", entry.applied_at),
+      "  "
+      <> entry.name
+      <> format_applied_at_text("applied at", entry.applied_at),
     ]
     _ -> []
   }
 }
 
-fn removed_lines(entry: Entry) -> List(String) {
+fn format_removed_lines(entry: Entry) -> List(String) {
   case entry.state {
     Removed -> [
-      "  " <> entry.name <> applied_at_text("last applied at", entry.applied_at),
+      "  "
+      <> entry.name
+      <> format_applied_at_text("last applied at", entry.applied_at),
     ]
     _ -> []
   }
 }
 
 /// `  2025-12-08T01:19:13Z 20251208011913-initial_schema and ...`.
-fn shared_timestamp_line(shared: SharedTimestamp) -> String {
+fn format_shared_timestamp_line(shared: SharedTimestamp) -> String {
   "  "
-  <> time_text(shared.created_at)
+  <> format_time_text(shared.created_at)
   <> " "
-  <> join(map(shared.names, name_with_timestamp(_, shared.created_at)), " and ")
+  <> join(
+    map(shared.names, format_name_with_timestamp(_, shared.created_at)),
+    " and ",
+  )
 }
 
-fn name_with_timestamp(name: String, created_at: Timestamp) -> String {
-  timestamp_digits(created_at) <> "-" <> name
+fn format_name_with_timestamp(name: String, created_at: Timestamp) -> String {
+  get_timestamp_digits(created_at) <> "-" <> name
 }
 
-fn applied_at_text(label: String, applied_at: Option(Timestamp)) -> String {
+fn format_applied_at_text(
+  label: String,
+  applied_at: Option(Timestamp),
+) -> String {
   case applied_at {
-    Some(time) -> " (" <> label <> " " <> time_text(time) <> ")"
+    Some(time) -> " (" <> label <> " " <> format_time_text(time) <> ")"
     None -> ""
   }
 }
 
 /// `blocked by:` only when something needs attention.
-fn blocked_lines(
+fn format_blocked_lines(
   blocked_by: Option(String),
   nothing_else: Bool,
 ) -> List(String) {
@@ -187,24 +223,5 @@ fn blocked_lines(
     None, True -> []
     None, False -> ["", "blocked by: nothing"]
     Some(migration), _ -> ["", "blocked by: " <> migration]
-  }
-}
-
-/// `down: locked (by migrator at 2026-12-01T09:14:03Z)`, or unlocked.
-pub fn down_line(down: DownLock) -> String {
-  case down {
-    Locked(by:, at:, reason:) -> "down: locked " <> lock_by_text(by, at, reason)
-    Unlocked(by:, at:, reason:) ->
-      "down: unlocked " <> lock_by_text(by, at, reason)
-    NeverLocked -> "down: unlocked"
-  }
-}
-
-/// The line of a lock or unlock row that a run wrote.
-pub fn lock_change_line(change: LockChange) -> String {
-  case change.action {
-    LockDown ->
-      "down: locked " <> lock_by_text(change.by, change.at, change.reason)
-    _ -> "down: unlocked " <> lock_by_text(change.by, change.at, change.reason)
   }
 }

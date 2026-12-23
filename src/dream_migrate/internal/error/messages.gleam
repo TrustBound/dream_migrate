@@ -40,24 +40,8 @@ import gleam/time/timestamp.{
 /// - `Failed`: a file or folder that cannot be read or written, or any
 ///   other database failure.
 pub fn migrate_error_to_error(error: MigrateError) -> Error(MigrateError) {
-  let message = location(error.path) <> reason_message(error.reason)
-  case error.reason {
-    DatabaseFault(DatabaseStepFailed(step: StartingPool, ..)) ->
-      Invalid(message, error)
-    DatabaseFault(DatabaseStepFailed(step: Connecting, ..)) ->
-      Unavailable(message, error)
-    DatabaseFault(DatabaseStepFailed(step: TakingLock, ..)) ->
-      Timeout(message, error)
-    DatabaseFault(AppliedRowsShareTimestamp(..)) -> Conflict(message, error)
-    DatabaseFault(..) -> Failed(message, error)
-    PlanFault(OutOfOrder(..)) | PlanFault(NotFailed(..)) ->
-      Invalid(message, error)
-    PlanFault(..) -> Conflict(message, error)
-    FolderFault(FolderNotRead(..))
-    | FolderFault(FileNotRead(..))
-    | FolderFault(FileNotWritten(..)) -> Failed(message, error)
-    FileFault(..) | FolderFault(..) -> Invalid(message, error)
-  }
+  let message = location(error.path) <> format_reason_message(error.reason)
+  classify_error(error, message)
 }
 
 /// The error of applied rows that share a timestamp.
@@ -92,6 +76,42 @@ pub fn locked_connection_error(
   }
 }
 
+/// Who wrote a lock or unlock row of down, when, and why, for example
+/// `(by migrator at 2026-12-01T09:14:03Z, reason "production")`. With no
+/// reason, the reason part is left out. The time has whole seconds.
+pub fn format_lock_by_text(
+  by: String,
+  at: Timestamp,
+  reason: Option(String),
+) -> String {
+  "(by "
+  <> by
+  <> " at "
+  <> format_whole_seconds_text(at)
+  <> format_lock_reason_text(reason)
+  <> ")"
+}
+
+fn classify_error(error: MigrateError, message: String) -> Error(MigrateError) {
+  case error.reason {
+    DatabaseFault(DatabaseStepFailed(step: StartingPool, ..)) ->
+      Invalid(message, error)
+    DatabaseFault(DatabaseStepFailed(step: Connecting, ..)) ->
+      Unavailable(message, error)
+    DatabaseFault(DatabaseStepFailed(step: TakingLock, ..)) ->
+      Timeout(message, error)
+    DatabaseFault(AppliedRowsShareTimestamp(..)) -> Conflict(message, error)
+    DatabaseFault(..) -> Failed(message, error)
+    PlanFault(OutOfOrder(..)) | PlanFault(NotFailed(..)) ->
+      Invalid(message, error)
+    PlanFault(..) -> Conflict(message, error)
+    FolderFault(FolderNotRead(..))
+    | FolderFault(FileNotRead(..))
+    | FolderFault(FileNotWritten(..)) -> Failed(message, error)
+    FileFault(..) | FolderFault(..) -> Invalid(message, error)
+  }
+}
+
 fn location(path: Option(String)) -> String {
   case path {
     Some(path) -> path
@@ -99,34 +119,41 @@ fn location(path: Option(String)) -> String {
   }
 }
 
-fn reason_message(reason: Reason) -> String {
+fn format_reason_message(reason: Reason) -> String {
   case reason {
-    FileFault(reason) -> file_message(reason)
-    FolderFault(reason) -> folder_message(reason)
-    PlanFault(reason) -> plan_message(reason)
-    DatabaseFault(reason) -> database_message(reason)
+    FileFault(reason) -> format_file_message(reason)
+    FolderFault(reason) -> format_folder_message(reason)
+    PlanFault(reason) -> format_plan_message(reason)
+    DatabaseFault(reason) -> format_database_message(reason)
   }
 }
 
-fn file_message(reason: FileReason) -> String {
+fn format_file_message(reason: FileReason) -> String {
   case reason {
     MissingUpMarker(line:) ->
-      at_line(line, "the file needs the line --- migration:up before its SQL")
+      format_at_line(
+        line,
+        "the file needs the line --- migration:up before its SQL",
+      )
     UnknownMarker(line:, marker:) ->
-      at_line(line, marker <> " is not a marker that Dream Migrate knows")
+      format_at_line(
+        line,
+        marker <> " is not a marker that Dream Migrate knows",
+      )
     MarkerOutOfPlace(line:, marker:) ->
-      at_line(line, marker <> " is out of place")
-    EmptyUpSection(line:) -> at_line(line, "the up section has no SQL")
-    EmptyDownSection(line:) -> at_line(line, "the down section has no SQL")
+      format_at_line(line, marker <> " is out of place")
+    EmptyUpSection(line:) -> format_at_line(line, "the up section has no SQL")
+    EmptyDownSection(line:) ->
+      format_at_line(line, "the down section has no SQL")
     MissingEndMarker(line:) ->
-      at_line(line, "the file ends before its --- migration:end line")
+      format_at_line(line, "the file ends before its --- migration:end line")
     TextAfterEndMarker(line:) ->
-      at_line(line, "only blank lines may follow --- migration:end")
+      format_at_line(line, "only blank lines may follow --- migration:end")
     MissingDownSection -> ": the file has no --- migration:down section"
   }
 }
 
-fn folder_message(reason: FolderReason) -> String {
+fn format_folder_message(reason: FolderReason) -> String {
   case reason {
     FolderNotRead(reason:) -> ": the folder cannot be read (" <> reason <> ")"
     FileNotRead(reason:) -> ": the file cannot be read (" <> reason <> ")"
@@ -153,7 +180,7 @@ fn folder_message(reason: FolderReason) -> String {
   }
 }
 
-fn plan_message(reason: PlanReason) -> String {
+fn format_plan_message(reason: PlanReason) -> String {
   case reason {
     BlockedByFailedRun(history_id:, migration:) ->
       "blocked by a failed migration: "
@@ -179,7 +206,7 @@ fn plan_message(reason: PlanReason) -> String {
       <> ". Give it a new timestamp, or allow out of order"
     DownLocked(locked_by:, locked_at:, locked_reason:) ->
       "down is locked on this database "
-      <> lock_by_text(locked_by, locked_at, locked_reason)
+      <> format_lock_by_text(locked_by, locked_at, locked_reason)
       <> ", so nothing was reverted. Allow locked down to revert anyway, or unlock down"
     NotFailed(migration:) ->
       migration <> " has no failed run to repair, so nothing was written"
@@ -192,7 +219,7 @@ fn plan_message(reason: PlanReason) -> String {
   }
 }
 
-fn database_message(reason: DatabaseReason) -> String {
+fn format_database_message(reason: DatabaseReason) -> String {
   case reason {
     MigrationFailed(failure:, ..) ->
       ": the database refused the migration: " <> failure.described
@@ -201,23 +228,23 @@ fn database_message(reason: DatabaseReason) -> String {
       <> failure.described
       <> ". Check the database before you repair this migration"
     DatabaseStepFailed(step:, failure:) ->
-      step_message(step) <> ": " <> failure.described
+      format_step_message(step) <> ": " <> failure.described
     AppliedRowsShareTimestamp(rows:) ->
       "these applied migrations share a timestamp, so nothing was changed: "
-      <> join(map(rows, shared_timestamp_text), "; ")
+      <> join(map(rows, format_shared_timestamp_text), "; ")
       <> ". Give each applied migration its own timestamp in _migrations"
   }
 }
 
-fn shared_timestamp_text(row: SharedTimestamp) -> String {
+fn format_shared_timestamp_text(row: SharedTimestamp) -> String {
   to_rfc3339(row.created_at, utc_offset) <> " " <> join(row.names, " and ")
 }
 
-fn at_line(line: Int, message: String) -> String {
+fn format_at_line(line: Int, message: String) -> String {
   ":" <> to_string(line) <> ": " <> message
 }
 
-fn step_message(step: DatabaseStep) -> String {
+fn format_step_message(step: DatabaseStep) -> String {
   case step {
     StartingPool -> "could not start the database pool"
     Connecting -> "could not connect to the database"
@@ -230,30 +257,14 @@ fn step_message(step: DatabaseStep) -> String {
   }
 }
 
-/// Who wrote a lock or unlock row of down, when, and why, for example
-/// `(by migrator at 2026-12-01T09:14:03Z, reason "production")`. With no
-/// reason, the reason part is left out. The time has whole seconds.
-pub fn lock_by_text(
-  by: String,
-  at: Timestamp,
-  reason: Option(String),
-) -> String {
-  "(by "
-  <> by
-  <> " at "
-  <> whole_seconds_text(at)
-  <> lock_reason_text(reason)
-  <> ")"
-}
-
-fn lock_reason_text(reason: Option(String)) -> String {
+fn format_lock_reason_text(reason: Option(String)) -> String {
   case reason {
     Some(reason) -> ", reason \"" <> reason <> "\""
     None -> ""
   }
 }
 
-fn whole_seconds_text(at: Timestamp) -> String {
+fn format_whole_seconds_text(at: Timestamp) -> String {
   let #(seconds, _nanoseconds) = to_unix_seconds_and_nanoseconds(at)
   to_rfc3339(from_unix_seconds(seconds), utc_offset)
 }

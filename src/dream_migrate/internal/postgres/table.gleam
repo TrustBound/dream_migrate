@@ -11,7 +11,7 @@ import dream_postgres/row.{single}
 import gleam/result.{map_error}
 
 /// Whether the table `name` is on the search path.
-pub fn table_exists(
+pub fn load_table_presence(
   name: String,
   connection: Connection,
 ) -> Result(Bool, DatabaseFailure) {

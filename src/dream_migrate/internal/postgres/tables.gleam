@@ -99,19 +99,22 @@ CREATE OR REPLACE TRIGGER _migration_history_truncate
 /// rows that share a timestamp, it changes nothing and names them. Else
 /// the statements go in one message, which PostgreSQL runs as one
 /// transaction, so a failure changes nothing. Safe to run again.
-pub fn upgrade_tables(connection: Connection) -> Result(Nil, UpgradeFailure) {
+pub fn apply_table_upgrades(
+  connection: Connection,
+) -> Result(Nil, UpgradeFailure) {
   use shared <- try(
-    read_shared_timestamps(connection) |> map_error(upgrade_failed),
+    load_shared_timestamps(connection) |> map_error(handle_upgrade_failure),
   )
   case shared {
-    [] -> run_sql(upgrade_sql(), connection) |> map_error(upgrade_failed)
+    [] ->
+      run_sql(upgrade_sql(), connection) |> map_error(handle_upgrade_failure)
     _ -> Error(SharedTimestamps(shared))
   }
 }
 
 /// The timestamps of `_migrations` that more than one row has. None when
 /// the table does not exist yet.
-pub fn read_shared_timestamps(
+pub fn load_shared_timestamps(
   connection: Connection,
 ) -> Result(List(SharedTimestamp), Error(PostgresError)) {
   use exists <- try(
@@ -134,7 +137,7 @@ fn shared_timestamp_reader() {
   row(SharedTimestamp(created_at:, names:))
 }
 
-fn upgrade_failed(error: Error(PostgresError)) -> UpgradeFailure {
+fn handle_upgrade_failure(error: Error(PostgresError)) -> UpgradeFailure {
   UpgradeFailed(postgres_error_to_database_failure(error))
 }
 

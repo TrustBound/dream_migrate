@@ -11,7 +11,7 @@ import dream_migrate/settings.{type Settings}
 import dream_postgres/config.{type Config}
 import dream_postgres/error.{type PostgresError, InvalidConfig, PostgresError} as _
 import dream_postgres/pool.{
-  type Connection, start_pool, stop_pool, with_connection,
+  type Connection, run_with_connection, start_pool, stop_pool,
 }
 import dream_postgres/query.{run_sql}
 import gleam/int.{to_string}
@@ -26,7 +26,7 @@ pub const lock_key = 2_026_112_800_001
 /// Opens one connection, then sets the lock timeout with the statement
 /// timeout of the settings. It takes the migration lock, runs `next`,
 /// unlocks, then closes the connection. It gives what `next` gave.
-pub fn with_locked_connection(
+pub fn run_with_locked_connection(
   config: Config,
   settings: Settings,
   next: fn(Connection) -> a,
@@ -36,7 +36,7 @@ pub fn with_locked_connection(
     |> map_error(start_failed),
   )
   let result =
-    with_connection(pool, run_locked(_, settings, next))
+    run_with_connection(pool, run: run_locked(settings, _, run: next))
     |> map_error(start_failed)
     |> flatten
   stop_pool(pool)
@@ -44,17 +44,17 @@ pub fn with_locked_connection(
 }
 
 fn run_locked(
-  connection: Connection,
   settings: Settings,
-  next: fn(Connection) -> a,
+  connection: Connection,
+  run next: fn(Connection) -> a,
 ) -> Result(a, LockedConnectionFailure) {
   use Nil <- try(
-    run_sql(session_timeouts_sql(settings), connection)
-    |> map_error(connect_failed),
+    run_sql(format_session_timeouts_sql(settings), connection)
+    |> map_error(handle_connection_failure),
   )
   use Nil <- try(
     run_sql(lock_sql(), connection)
-    |> map_error(lock_failed),
+    |> map_error(handle_lock_failure),
   )
   let run_result = next(connection)
   // The pool stops right after, and PostgreSQL releases a session lock
@@ -63,7 +63,7 @@ fn run_locked(
   Ok(run_result)
 }
 
-fn session_timeouts_sql(settings: Settings) -> String {
+fn format_session_timeouts_sql(settings: Settings) -> String {
   "SET lock_timeout = "
   <> to_string(settings.lock_timeout_milliseconds)
   <> "; SET statement_timeout = "
@@ -85,18 +85,20 @@ fn start_failed(error: Error(PostgresError)) -> LockedConnectionFailure {
   case get_cause(error) {
     PostgresError(reason: InvalidConfig(..), ..) ->
       ConfigInvalid(postgres_error_to_database_failure(error))
-    _ -> connect_failed(error)
+    _ -> handle_connection_failure(error)
   }
 }
 
-fn connect_failed(error: Error(PostgresError)) -> LockedConnectionFailure {
+fn handle_connection_failure(
+  error: Error(PostgresError),
+) -> LockedConnectionFailure {
   ConnectFailed(postgres_error_to_database_failure(error))
 }
 
-fn lock_failed(error: Error(PostgresError)) -> LockedConnectionFailure {
+fn handle_lock_failure(error: Error(PostgresError)) -> LockedConnectionFailure {
   case is_lock_wait_timeout(error) {
     True -> LockTimedOut(postgres_error_to_database_failure(error))
-    False -> connect_failed(error)
+    False -> handle_connection_failure(error)
   }
 }
 

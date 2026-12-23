@@ -8,7 +8,8 @@ import dream_migrate/error.{
 }
 import dream_migrate/settings.{Settings, settings}
 import dream_test/matchers.{
-  be_equal, be_error, be_none, be_some, match_snapshot, or_fail_with, should,
+  be_equal, be_error, be_none, be_ok, be_some, match_snapshot, or_fail_with,
+  should,
 }
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -426,7 +427,14 @@ pub fn tests() -> TestSuite {
     group("a test of the migrations of an app", [
       it("applies every migration to an empty database", fn() {
         use config <- with_test_database()
-        every_migration_applies(config, guide_folder)
+        // Act
+        let applied = every_migration_applies(config, guide_folder)
+
+        // Assert
+        applied
+        |> should
+        |> be_ok()
+        |> or_fail_with("Expected the guide migration assertion to pass")
       }),
     ]),
   ])

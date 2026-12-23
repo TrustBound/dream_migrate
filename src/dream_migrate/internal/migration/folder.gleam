@@ -103,22 +103,28 @@ const longest_name = 255
 /// Reads the migration folder of `settings`. A migration file without a
 /// down section is refused, unless the settings allow missing down
 /// sections.
-pub fn read_folder(settings: Settings) -> Result(Folder, Error(MigrateError)) {
-  read_folder_files(settings.folder, settings.allow_missing_down)
+pub fn load_folder(settings: Settings) -> Result(Folder, Error(MigrateError)) {
+  load_folder_files(settings.folder, settings.allow_missing_down)
   |> map_error(migrate_error_to_error)
 }
 
-fn read_folder_files(
+/// Whether `name` is the name part of a migration file: lowercase
+/// letters, digits and underscores, at most 255 of them.
+pub fn is_name(name: String) -> Bool {
+  is_valid_length(name) && all(to_graphemes(name), is_name_character)
+}
+
+fn load_folder_files(
   path: String,
   allow_missing_down: Bool,
 ) -> Result(Folder, MigrateError) {
-  use entries <- try(list_entries(path))
+  use entries <- try(load_entries(path))
   let #(folders, files) = partition(entries, is_folder)
-  use repeatables <- try(read_subfolders(path, folders))
+  use repeatables <- try(load_subfolders(path, folders))
   use migrations <- try(
-    try_map(files, read_migration(path, _, allow_missing_down)),
+    try_map(files, load_migration(path, _, allow_missing_down)),
   )
-  use migrations <- try(check_timestamps(sort(migrations, by_timestamp)))
+  use migrations <- try(validate_timestamps(sort(migrations, by_timestamp)))
   Ok(Folder(migrations:, repeatables:))
 }
 
@@ -126,10 +132,10 @@ fn is_folder(entry: Entry) -> Bool {
   entry.is_folder
 }
 
-fn list_entries(path: String) -> Result(List(Entry), MigrateError) {
+fn load_entries(path: String) -> Result(List(Entry), MigrateError) {
   use entries <- try(
-    list_folder(path)
-    |> map_error(folder_not_read(path, _)),
+    load_entries_in_folder(path)
+    |> map_error(handle_folder_error(path, _)),
   )
   entries
   |> map(to_entry)
@@ -138,7 +144,7 @@ fn list_entries(path: String) -> Result(List(Entry), MigrateError) {
   |> Ok
 }
 
-fn folder_not_read(path: String, reason: String) -> MigrateError {
+fn handle_folder_error(path: String, reason: String) -> MigrateError {
   MigrateError(path: Some(path), reason: FolderFault(FolderNotRead(reason)))
 }
 
@@ -154,13 +160,14 @@ fn by_name(one: Entry, other: Entry) -> Order {
   string.compare(one.name, other.name)
 }
 
-fn read_subfolders(
+fn load_subfolders(
   path: String,
   folders: List(Entry),
 ) -> Result(List(Repeatable), MigrateError) {
   case filter(folders, is_not_repeatable_folder) {
-    [Entry(name:, ..), ..] -> Error(unexpected_folder(path <> "/" <> name))
-    [] -> read_repeatable_folder_if_any(path, folders)
+    [Entry(name:, ..), ..] ->
+      Error(handle_unexpected_folder(path <> "/" <> name))
+    [] -> load_repeatable_folder_if_any(path, folders)
   }
 }
 
@@ -168,55 +175,55 @@ fn is_not_repeatable_folder(entry: Entry) -> Bool {
   entry.name != repeatable_folder
 }
 
-fn read_repeatable_folder_if_any(
+fn load_repeatable_folder_if_any(
   path: String,
   folders: List(Entry),
 ) -> Result(List(Repeatable), MigrateError) {
   case folders {
     [] -> Ok([])
-    [_, ..] -> read_repeatable_folder(path <> "/" <> repeatable_folder)
+    [_, ..] -> load_repeatable_folder(path <> "/" <> repeatable_folder)
   }
 }
 
-fn unexpected_folder(path: String) -> MigrateError {
+fn handle_unexpected_folder(path: String) -> MigrateError {
   MigrateError(path: Some(path), reason: FolderFault(UnexpectedFolder))
 }
 
-fn read_repeatable_folder(
+fn load_repeatable_folder(
   path: String,
 ) -> Result(List(Repeatable), MigrateError) {
-  use entries <- try(list_entries(path))
-  use <- refuse_folders(path, entries)
-  use repeatables <- try(try_map(entries, read_repeatable(path, _)))
-  check_numbers(sort(repeatables, by_number))
+  use entries <- try(load_entries(path))
+  use <- validate_subfolders(path, entries)
+  use repeatables <- try(try_map(entries, load_repeatable(path, _)))
+  validate_numbers(sort(repeatables, by_number))
 }
 
-fn refuse_folders(
+fn validate_subfolders(
   path: String,
   entries: List(Entry),
   next: fn() -> Result(List(Repeatable), MigrateError),
 ) -> Result(List(Repeatable), MigrateError) {
   case find(entries, is_folder) {
-    Ok(Entry(name:, ..)) -> Error(unexpected_folder(path <> "/" <> name))
+    Ok(Entry(name:, ..)) -> Error(handle_unexpected_folder(path <> "/" <> name))
     Error(Nil) -> next()
   }
 }
 
-fn read_migration(
+fn load_migration(
   folder: String,
   entry: Entry,
   allow_missing_down: Bool,
 ) -> Result(Migration, MigrateError) {
   let path = folder <> "/" <> entry.name
   use #(created_at, name) <- try(
-    migration_name_parts(entry.name)
+    get_migration_name_parts(entry.name)
     |> replace_error(MigrateError(
       path: Some(path),
       reason: FolderFault(BadMigrationName),
     )),
   )
-  use #(file, sha256) <- try(read_migration_file(path))
-  use down <- try(down_sql(path, file, allow_missing_down))
+  use #(file, sha256) <- try(load_migration_file(path))
+  use down <- try(format_down_sql(path, file, allow_missing_down))
   Ok(Migration(
     path:,
     created_at:,
@@ -229,7 +236,7 @@ fn read_migration(
   ))
 }
 
-fn down_sql(
+fn format_down_sql(
   path: String,
   file: MigrationFile,
   allow_missing_down: Bool,
@@ -245,24 +252,24 @@ fn down_sql(
   }
 }
 
-fn read_repeatable(
+fn load_repeatable(
   folder: String,
   entry: Entry,
 ) -> Result(Repeatable, MigrateError) {
   let path = folder <> "/" <> entry.name
   use #(number, name) <- try(
-    repeatable_name_parts(entry.name)
+    get_repeatable_name_parts(entry.name)
     |> replace_error(MigrateError(
       path: Some(path),
       reason: FolderFault(BadRepeatableName),
     )),
   )
-  use #(file, sha256) <- try(read_migration_file(path))
-  use up <- try(repeatable_sql(path, file))
+  use #(file, sha256) <- try(load_migration_file(path))
+  use up <- try(format_repeatable_sql(path, file))
   Ok(Repeatable(path:, number:, name:, sha256:, up:))
 }
 
-fn repeatable_sql(
+fn format_repeatable_sql(
   path: String,
   file: MigrationFile,
 ) -> Result(String, MigrateError) {
@@ -282,12 +289,12 @@ fn repeatable_sql(
 }
 
 /// Reads and parses a file, then gives its sections with its sha256.
-fn read_migration_file(
+fn load_migration_file(
   path: String,
 ) -> Result(#(MigrationFile, String), MigrateError) {
   use bytes <- try(
-    read_file(path)
-    |> map_error(file_not_read(path, _)),
+    load_file(path)
+    |> map_error(handle_file_error(path, _)),
   )
   use text <- try(
     to_string(bytes)
@@ -298,16 +305,16 @@ fn read_migration_file(
   )
   use file <- try(
     parse_migration_file(text)
-    |> map_error(file_reason(path, _)),
+    |> map_error(get_file_reason(path, _)),
   )
   Ok(#(file, sha256(bytes)))
 }
 
-fn file_not_read(path: String, reason: String) -> MigrateError {
+fn handle_file_error(path: String, reason: String) -> MigrateError {
   MigrateError(path: Some(path), reason: FolderFault(FileNotRead(reason)))
 }
 
-fn file_reason(path: String, reason: FileReason) -> MigrateError {
+fn get_file_reason(path: String, reason: FileReason) -> MigrateError {
   MigrateError(path: Some(path), reason: FileFault(reason))
 }
 
@@ -319,10 +326,10 @@ fn sha256(bytes: BitArray) -> String {
 
 /// Splits `20260101090000-create_widgets.sql` into its
 /// timestamp and its name.
-fn migration_name_parts(
+fn get_migration_name_parts(
   file_name: String,
 ) -> Result(#(Timestamp, String), Nil) {
-  use stem <- try(sql_stem(file_name))
+  use stem <- try(get_sql_stem(file_name))
   use #(timestamp, name) <- try(split_once(stem, "-"))
   use created_at <- try(parse_created_at(timestamp))
   use <- guard(!is_name(name), Error(Nil))
@@ -330,8 +337,8 @@ fn migration_name_parts(
 }
 
 /// Splits `1_widget_kinds.sql` into its number and its name without `.sql`.
-fn repeatable_name_parts(file_name: String) -> Result(#(Int, String), Nil) {
-  use stem <- try(sql_stem(file_name))
+fn get_repeatable_name_parts(file_name: String) -> Result(#(Int, String), Nil) {
+  use stem <- try(get_sql_stem(file_name))
   use #(digits, rest) <- try(split_once(stem, "_"))
   use <- guard(!is_digits(digits), Error(Nil))
   use <- guard(!is_name(rest), Error(Nil))
@@ -339,27 +346,19 @@ fn repeatable_name_parts(file_name: String) -> Result(#(Int, String), Nil) {
   Ok(#(number, stem))
 }
 
-fn sql_stem(file_name: String) -> Result(String, Nil) {
+fn get_sql_stem(file_name: String) -> Result(String, Nil) {
   case ends_with(file_name, ".sql") {
     True -> Ok(drop_end(file_name, 4))
     False -> Error(Nil)
   }
 }
 
-/// Whether `name` is the name part of a migration file: lowercase
-/// letters, digits and underscores, at most 255 of them.
-pub fn is_name(name: String) -> Bool {
-  name != ""
-  && length(name) <= longest_name
-  && all(to_graphemes(name), is_name_character)
-}
-
 fn is_name_character(character: String) -> Bool {
-  is_digit(character) || is_lowercase_letter(character) || character == "_"
+  is_digit(character) || is_name_letter(character)
 }
 
-fn is_lowercase_letter(character: String) -> Bool {
-  contains("abcdefghijklmnopqrstuvwxyz", character)
+fn is_name_letter(character: String) -> Bool {
+  contains("abcdefghijklmnopqrstuvwxyz_", character)
 }
 
 fn is_digit(character: String) -> Bool {
@@ -374,13 +373,13 @@ fn is_digits(text: String) -> Bool {
 fn parse_created_at(text: String) -> Result(Timestamp, Nil) {
   use <- guard(length(text) != timestamp_length, Error(Nil))
   use <- guard(!is_digits(text), Error(Nil))
-  use #(date, time) <- try(date_and_time(text))
+  use #(date, time) <- try(parse_date_and_time(text))
   use <- guard(!is_valid_date(date), Error(Nil))
   use <- guard(!is_valid_time_of_day(time), Error(Nil))
   Ok(from_calendar(date, time, utc_offset))
 }
 
-fn date_and_time(digits: String) -> Result(#(Date, TimeOfDay), Nil) {
+fn parse_date_and_time(digits: String) -> Result(#(Date, TimeOfDay), Nil) {
   use year <- try(parse(slice(digits, 0, 4)))
   use month <- try(parse(slice(digits, 4, 2)))
   use month <- try(month_from_int(month))
@@ -402,7 +401,7 @@ fn by_number(one: Repeatable, other: Repeatable) -> Order {
 
 /// Refuses two migration files with one timestamp. The list is in
 /// timestamp order.
-fn check_timestamps(
+fn validate_timestamps(
   migrations: List(Migration),
 ) -> Result(List(Migration), MigrateError) {
   case migrations {
@@ -411,14 +410,14 @@ fn check_timestamps(
         path: Some(second.path),
         reason: FolderFault(SameTimestamp(other_path: first.path)),
       ))
-    [_, ..rest] -> check_timestamps(rest) |> replace(migrations)
+    [_, ..rest] -> validate_timestamps(rest) |> replace(migrations)
     [] -> Ok([])
   }
 }
 
 /// Refuses two repeatable files with one number. The list is in number
 /// order.
-fn check_numbers(
+fn validate_numbers(
   repeatables: List(Repeatable),
 ) -> Result(List(Repeatable), MigrateError) {
   case repeatables {
@@ -427,13 +426,17 @@ fn check_numbers(
         path: Some(second.path),
         reason: FolderFault(SameRepeatableNumber(other_path: first.path)),
       ))
-    [_, ..rest] -> check_numbers(rest) |> replace(repeatables)
+    [_, ..rest] -> validate_numbers(rest) |> replace(repeatables)
     [] -> Ok([])
   }
 }
 
 @external(erlang, "dream_migrate_folder_ffi", "list_folder")
-fn list_folder(path: String) -> Result(List(#(String, Bool)), String)
+fn load_entries_in_folder(path: String) -> Result(List(#(String, Bool)), String)
 
 @external(erlang, "dream_migrate_folder_ffi", "read_file")
-fn read_file(path: String) -> Result(BitArray, String)
+fn load_file(path: String) -> Result(BitArray, String)
+
+fn is_valid_length(name: String) -> Bool {
+  name != "" && length(name) <= longest_name
+}

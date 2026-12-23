@@ -28,13 +28,14 @@ import dream_migrate/database.{
 }
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/internal/migration/folder.{
-  type Folder, type Migration, type Repeatable, read_folder,
+  type Folder, type Migration, type Repeatable, load_folder,
 }
 import dream_migrate/internal/migration/plan.{
-  applied_name, is_out_of_order, last_applied_run, last_lock_change,
-  repeatable_history_name, unrepaired_failures,
+  find_last_applied_run, find_last_lock_change, get_applied_name,
+  get_repeatable_history_name, get_unrepaired_failures, is_out_of_order,
 }
-import dream_migrate/internal/migration/validate.{read_checked_facts}
+import dream_migrate/internal/migration/rows.{has_no_file, is_file_of}
+import dream_migrate/internal/migration/validate.{load_checked_facts}
 import dream_migrate/report.{LockDown, Up}
 import dream_migrate/settings.{type Settings}
 import gleam/list.{
@@ -50,6 +51,7 @@ import gleam/time/timestamp.{type Timestamp, compare}
 
 /// What a status finds.
 pub type Status {
+  /// Inspect file and database state before choosing the next command.
   Status(
     /// Every migration, then every repeatable file, in the order that
     /// they run. An applied migration whose file is gone is in its place
@@ -65,6 +67,7 @@ pub type Status {
 
 /// One migration or repeatable file.
 pub type Entry {
+  /// Describe one file and its current migration state.
   Entry(
     /// The name in the history, for example `20260101090000-create_widgets`
     /// or `repeatable/1_widget_kinds`.
@@ -82,7 +85,9 @@ pub type Entry {
 
 /// Whether an entry is a migration or a repeatable file.
 pub type Kind {
+  /// Track a timestamped file that normally runs once.
   Migration
+  /// Run this file again whenever its content changes.
   Repeatable
 }
 
@@ -141,74 +146,66 @@ pub fn get_status(
   database: Database(connection),
   settings: Settings,
 ) -> Result(Status, Error(MigrateError)) {
-  use facts <- try(read_checked_facts(database, settings))
-  use folder <- try(read_folder(settings))
-  Ok(status_of(folder, facts.applied, facts.history))
+  use facts <- try(load_checked_facts(database, settings))
+  use folder <- try(load_folder(settings))
+  Ok(create_status(folder, facts.applied, facts.history))
 }
 
 /// The status of the folder against the applied migrations and the
 /// history.
-fn status_of(
+fn create_status(
   folder: Folder,
   applied: List(AppliedMigration),
   history: List(HistoryRow),
 ) -> Status {
-  let failures = unrepaired_failures(history)
+  let failures = get_unrepaired_failures(history)
   Status(
     migrations: append(
-      migration_entries(folder, applied, failures),
+      get_migration_entries(folder, applied, failures),
       append(
         map(folder.repeatables, repeatable_entry(_, history)),
-        removed_entries(folder.repeatables, history),
+        get_removed_entries(folder.repeatables, history),
       ),
     ),
-    blocked_by: first(failures) |> from_result |> then(row_migration),
-    down: down_lock_of(history),
+    blocked_by: first(failures) |> from_result |> then(find_row_migration),
+    down: get_down_lock(history),
   )
 }
 
-fn row_migration(row: HistoryRow) -> Option(String) {
+fn find_row_migration(row: HistoryRow) -> Option(String) {
   row.migration
 }
 
 /// The migration files and the applied migrations with no file, in
 /// timestamp order.
-fn migration_entries(
+fn get_migration_entries(
   folder: Folder,
   applied: List(AppliedMigration),
   failures: List(HistoryRow),
 ) -> List(Entry) {
   append(
-    map(folder.migrations, file_entry(_, applied, failures)),
+    map(folder.migrations, create_file_entry(_, applied, failures)),
     applied
       |> filter(has_no_file(_, folder.migrations))
-      |> map(missing_entry),
+      |> map(create_missing_entry),
   )
   |> sort(by_time)
-  |> map(entry_of)
-}
-
-fn has_no_file(row: AppliedMigration, migrations: List(Migration)) -> Bool {
-  !any(migrations, is_file_of(_, row))
-}
-
-fn is_file_of(migration: Migration, row: AppliedMigration) -> Bool {
-  row.created_at == migration.created_at
+  |> map(create_entry)
 }
 
 fn by_time(one: #(Timestamp, Entry), other: #(Timestamp, Entry)) -> Order {
   compare(one.0, other.0)
 }
 
-fn entry_of(timed: #(Timestamp, Entry)) -> Entry {
+fn create_entry(timed: #(Timestamp, Entry)) -> Entry {
   timed.1
 }
 
-fn missing_entry(row: AppliedMigration) -> #(Timestamp, Entry) {
+fn create_missing_entry(row: AppliedMigration) -> #(Timestamp, Entry) {
   #(
     row.created_at,
     Entry(
-      name: applied_name(row),
+      name: get_applied_name(row),
       kind: Migration,
       state: Missing,
       applied_at: Some(row.applied_at),
@@ -217,7 +214,7 @@ fn missing_entry(row: AppliedMigration) -> #(Timestamp, Entry) {
   )
 }
 
-fn file_entry(
+fn create_file_entry(
   migration: Migration,
   applied: List(AppliedMigration),
   failures: List(HistoryRow),
@@ -228,7 +225,7 @@ fn file_entry(
     Entry(
       name: migration.name_with_timestamp,
       kind: Migration,
-      state: migration_state(migration, row, #(applied, failures)),
+      state: get_migration_state(migration, row, #(applied, failures)),
       applied_at: map_option(row, applied_time),
       can_revert: is_some(migration.down),
     ),
@@ -241,16 +238,15 @@ fn applied_time(row: AppliedMigration) -> Timestamp {
 
 /// Failed comes first: a failed down leaves its migration applied. Stored
 /// hashes are compared in lowercase, as the check does.
-fn migration_state(
+fn get_migration_state(
   migration: Migration,
   row: Option(AppliedMigration),
   records: #(List(AppliedMigration), List(HistoryRow)),
 ) -> State {
   let #(applied, failures) = records
-  case any(failures, is_failure_of(_, migration)), row {
-    True, _ -> Failed
-    False, Some(row) -> applied_state(migration, lowercase(row.sha256))
-    False, None -> Pending(out_of_order: is_out_of_order(migration, applied))
+  case any(failures, is_failure_of(_, migration)) {
+    True -> Failed
+    False -> get_file_state(migration, row, applied)
   }
 }
 
@@ -258,7 +254,7 @@ fn is_failure_of(row: HistoryRow, migration: Migration) -> Bool {
   row.migration == Some(migration.name_with_timestamp)
 }
 
-fn applied_state(migration: Migration, applied_sha256: String) -> State {
+fn get_applied_state(migration: Migration, applied_sha256: String) -> State {
   case applied_sha256 == migration.sha256 {
     True -> Applied
     False -> Changed(applied_sha256:, file_sha256: migration.sha256)
@@ -271,38 +267,38 @@ fn repeatable_entry(
   repeatable: Repeatable,
   history: List(HistoryRow),
 ) -> Entry {
-  let last_run = last_applied_run(repeatable, history) |> from_result
+  let last_run = find_last_applied_run(repeatable, history) |> from_result
   Entry(
-    name: repeatable_history_name(repeatable),
+    name: get_repeatable_history_name(repeatable),
     kind: Repeatable,
-    state: repeatable_state(repeatable, last_run),
-    applied_at: then(last_run, finished_time),
+    state: get_repeatable_state(repeatable, last_run),
+    applied_at: then(last_run, get_finished_time),
     can_revert: False,
   )
 }
 
 /// The repeatable files that were applied and are not in the folder now.
-fn removed_entries(
+fn get_removed_entries(
   repeatables: List(Repeatable),
   history: List(HistoryRow),
 ) -> List(Entry) {
   history
-  |> filter_map(applied_repeatable_name)
+  |> filter_map(get_applied_repeatable_name)
   |> unique
   |> filter(has_no_repeatable_file(_, repeatables))
   |> map(removed_entry(_, history))
 }
 
 /// The name of a repeatable file that an applied up row ran.
-fn applied_repeatable_name(row: HistoryRow) -> Result(String, Nil) {
+fn get_applied_repeatable_name(row: HistoryRow) -> Result(String, Nil) {
   case row {
     HistoryRow(action: Up, outcome: report.Applied, migration: Some(name), ..) ->
-      repeatable_name(name)
+      get_repeatable_name(name)
     _ -> Error(Nil)
   }
 }
 
-fn repeatable_name(name: String) -> Result(String, Nil) {
+fn get_repeatable_name(name: String) -> Result(String, Nil) {
   case starts_with(name, "repeatable/") {
     True -> Ok(name)
     False -> Error(Nil)
@@ -314,7 +310,7 @@ fn has_no_repeatable_file(name: String, repeatables: List(Repeatable)) -> Bool {
 }
 
 fn is_named(repeatable: Repeatable, name: String) -> Bool {
-  repeatable_history_name(repeatable) == name
+  get_repeatable_history_name(repeatable) == name
 }
 
 fn removed_entry(name: String, history: List(HistoryRow)) -> Entry {
@@ -326,39 +322,50 @@ fn removed_entry(name: String, history: List(HistoryRow)) -> Entry {
       |> filter(is_applied_run_named(_, name))
       |> last
       |> from_result
-      |> then(finished_time),
+      |> then(get_finished_time),
     can_revert: False,
   )
 }
 
 fn is_applied_run_named(row: HistoryRow, name: String) -> Bool {
-  applied_repeatable_name(row) == Ok(name)
+  get_applied_repeatable_name(row) == Ok(name)
 }
 
-fn finished_time(row: HistoryRow) -> Option(Timestamp) {
+fn get_finished_time(row: HistoryRow) -> Option(Timestamp) {
   row.finished_at
 }
 
-fn repeatable_state(
+fn get_repeatable_state(
   repeatable: Repeatable,
   last_run: Option(HistoryRow),
 ) -> State {
-  case then(last_run, row_sha256) == Some(repeatable.sha256) {
+  case then(last_run, get_row_sha256) == Some(repeatable.sha256) {
     True -> Applied
     False -> Pending(out_of_order: False)
   }
 }
 
-fn row_sha256(row: HistoryRow) -> Option(String) {
+fn get_row_sha256(row: HistoryRow) -> Option(String) {
   row.sha256
 }
 
-fn down_lock_of(history: List(HistoryRow)) -> DownLock {
-  case last_lock_change(history) {
+fn get_down_lock(history: List(HistoryRow)) -> DownLock {
+  case find_last_lock_change(history) {
     Ok(HistoryRow(action: LockDown, done_by:, started_at:, reason:, ..)) ->
       Locked(by: done_by, at: started_at, reason:)
     Ok(HistoryRow(done_by:, started_at:, reason:, ..)) ->
       Unlocked(by: done_by, at: started_at, reason:)
     Error(Nil) -> NeverLocked
+  }
+}
+
+fn get_file_state(
+  migration: Migration,
+  row: Option(AppliedMigration),
+  applied: List(AppliedMigration),
+) -> State {
+  case row {
+    Some(row) -> get_applied_state(migration, lowercase(row.sha256))
+    None -> Pending(out_of_order: is_out_of_order(migration, applied))
   }
 }

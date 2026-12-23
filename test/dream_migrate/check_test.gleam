@@ -167,8 +167,6 @@ pub fn tests() -> TestSuite {
     ]),
     group("a check that cannot run", [
       it("says the database is unavailable when it cannot connect", fn() {
-        // Arrange
-
         // Act
         let validation =
           check(closed_port_config(), "test/fixtures/sample_migrations")
@@ -218,8 +216,6 @@ pub fn tests() -> TestSuite {
       }),
       it("says why the folder cannot be read", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let validation = check(config, "test/fixtures/runs/missing")
 
