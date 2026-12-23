@@ -26,13 +26,13 @@ import dream_errors.{type Error}
 import dream_migrate/database.{type Database, type LockedConnectionFailure}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/internal/error/messages.{locked_connection_error}
-import dream_migrate/internal/migration/create.{create_file}
-import dream_migrate/internal/migration/lock_down.{lock_on}
-import dream_migrate/internal/migration/repair.{repair_on}
-import dream_migrate/internal/migration/revert.{revert_on}
-import dream_migrate/internal/migration/run.{Session, apply_on}
-import dream_migrate/internal/migration/unlock.{unlock_on}
-import dream_migrate/internal/migration/validate.{check_migrations}
+import dream_migrate/internal/migration/create.{save_new_migration}
+import dream_migrate/internal/migration/lock_down.{apply_lock}
+import dream_migrate/internal/migration/repair.{apply_repair}
+import dream_migrate/internal/migration/revert.{apply_revert}
+import dream_migrate/internal/migration/run.{apply_on}
+import dream_migrate/internal/migration/unlock.{remove_lock}
+import dream_migrate/internal/migration/validate.{run_file_validation}
 import dream_migrate/report.{type Report, type Validation}
 import dream_migrate/settings.{type Settings}
 import gleam/option.{type Option}
@@ -68,11 +68,8 @@ pub fn apply_migrations(
   database: Database(connection),
   settings: Settings,
 ) -> Result(Report, Error(MigrateError)) {
-  let run = fn(connection) {
-    apply_on(Session(database:, connection:), settings)
-  }
-  database.with_locked_connection(settings, run)
-  |> locked_result
+  database.with_locked_connection(settings, apply_on(settings, database, _))
+  |> get_locked_result
 }
 
 /// Reverts the newest applied migration of the folder of `settings`. It
@@ -83,7 +80,7 @@ pub fn apply_migrations(
 /// repaired, when the file is missing, when the file has no down section,
 /// while down is locked unless the settings allow locked down, and when
 /// the file changed after it was applied. With
-/// `accept_changed_files` it runs a changed file, and its down row says
+/// `set_changed_files_accepted` it runs a changed file, and its down row says
 /// so. It reverts nothing when no migration is applied.
 ///
 /// ### Revert the newest migration of an app <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/revert_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -91,7 +88,7 @@ pub fn apply_migrations(
 /// ```gleam
 /// import dream_errors.{type Error}
 /// import dream_migrate/error.{type MigrateError}
-/// import dream_migrate/migration.{revert_migration}
+/// import dream_migrate/migration.{run_revert}
 /// import dream_migrate/postgres.{postgres}
 /// import dream_migrate/report.{type Report}
 /// import dream_migrate/settings.{folder, settings}
@@ -103,18 +100,15 @@ pub fn apply_migrations(
 ///   config: Config,
 ///   migrations: String,
 /// ) -> Result(Report, Error(MigrateError)) {
-///   revert_migration(postgres(config), settings() |> folder(migrations))
+///   run_revert(postgres(config), settings() |> folder(migrations))
 /// }
 /// ```
-pub fn revert_migration(
+pub fn run_revert(
   database: Database(connection),
   settings: Settings,
 ) -> Result(Report, Error(MigrateError)) {
-  let run = fn(connection) {
-    revert_on(Session(database:, connection:), settings)
-  }
-  database.with_locked_connection(settings, run)
-  |> locked_result
+  database.with_locked_connection(settings, apply_revert(settings, database, _))
+  |> get_locked_result
 }
 
 /// Records that the failed run of `migration` is fixed by hand. It writes
@@ -128,7 +122,7 @@ pub fn revert_migration(
 /// ```gleam
 /// import dream_errors.{type Error}
 /// import dream_migrate/error.{type MigrateError}
-/// import dream_migrate/migration.{repair_migration}
+/// import dream_migrate/migration.{run_repair}
 /// import dream_migrate/postgres.{postgres}
 /// import dream_migrate/settings.{settings}
 /// import dream_postgres/config.{type Config}
@@ -137,7 +131,7 @@ pub fn revert_migration(
 /// /// Records that the failed index migration was fixed by hand, so the
 /// /// next run tries it again.
 /// pub fn repair_index(config: Config) -> Result(Nil, Error(MigrateError)) {
-///   repair_migration(
+///   run_repair(
 ///     postgres(config),
 ///     settings(),
 ///     migration: "20260102090000-index_widget_parts",
@@ -145,17 +139,19 @@ pub fn revert_migration(
 ///   )
 /// }
 /// ```
-pub fn repair_migration(
+pub fn run_repair(
   database: Database(connection),
   settings: Settings,
   migration migration: String,
   reason reason: Option(String),
 ) -> Result(Nil, Error(MigrateError)) {
-  let run = fn(connection) {
-    repair_on(Session(database:, connection:), migration, reason)
-  }
-  database.with_locked_connection(settings, run)
-  |> locked_result
+  database.with_locked_connection(settings, apply_repair(
+    migration,
+    reason,
+    database,
+    _,
+  ))
+  |> get_locked_result
   |> replace(Nil)
 }
 
@@ -163,14 +159,14 @@ pub fn repair_migration(
 /// example on production. It writes one closed lock row with `reason`
 /// when down is not locked. The Report gives it: who wrote it, as the
 /// database recorded, and when. It writes nothing when down is locked
-/// already, and the Report has no lock change. `unlock_down` unlocks it.
+/// already, and the Report has no lock change. `remove_down_lock` unlocks it.
 ///
 /// ### Lock down a production database <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/lock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
 /// import dream_migrate/error.{type MigrateError}
-/// import dream_migrate/migration.{lock_down}
+/// import dream_migrate/migration.{set_down_lock}
 /// import dream_migrate/postgres.{postgres}
 /// import dream_migrate/report.{type Report}
 /// import dream_migrate/settings.{settings}
@@ -179,23 +175,22 @@ pub fn repair_migration(
 ///
 /// /// Locks down on a production database, so down refuses to run there.
 /// pub fn lock_production(config: Config) -> Result(Report, Error(MigrateError)) {
-///   lock_down(postgres(config), settings(), reason: Some("production"))
+///   set_down_lock(postgres(config), settings(), reason: Some("production"))
 /// }
 /// ```
-pub fn lock_down(
+pub fn set_down_lock(
   database: Database(connection),
   settings: Settings,
   reason reason: Option(String),
 ) -> Result(Report, Error(MigrateError)) {
-  let run = fn(connection) { lock_on(Session(database:, connection:), reason) }
-  database.with_locked_connection(settings, run)
-  |> locked_result
+  database.with_locked_connection(settings, apply_lock(reason, database, _))
+  |> get_locked_result
 }
 
 /// Unlocks down on this database. It writes one closed unlock row with
 /// `reason` when down is locked. The Report gives it: who wrote it, as
 /// the database recorded, and when. It writes nothing when down is not
-/// locked, and the Report has no lock change. `lock_down` locks it
+/// locked, and the Report has no lock change. `set_down_lock` locks it
 /// again.
 ///
 /// ### Unlock down on a restored copy <a href="https://github.com/TrustBound/dream_migrate/blob/1.0.0/test/snippets/unlock_app.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
@@ -203,7 +198,7 @@ pub fn lock_down(
 /// ```gleam
 /// import dream_errors.{type Error}
 /// import dream_migrate/error.{type MigrateError}
-/// import dream_migrate/migration.{unlock_down}
+/// import dream_migrate/migration.{remove_down_lock}
 /// import dream_migrate/postgres.{postgres}
 /// import dream_migrate/report.{type Report}
 /// import dream_migrate/settings.{settings}
@@ -214,23 +209,20 @@ pub fn lock_down(
 /// pub fn unlock_staging_copy(
 ///   config: Config,
 /// ) -> Result(Report, Error(MigrateError)) {
-///   unlock_down(
+///   remove_down_lock(
 ///     postgres(config),
 ///     settings(),
 ///     reason: Some("staging copy of production"),
 ///   )
 /// }
 /// ```
-pub fn unlock_down(
+pub fn remove_down_lock(
   database: Database(connection),
   settings: Settings,
   reason reason: Option(String),
 ) -> Result(Report, Error(MigrateError)) {
-  let run = fn(connection) {
-    unlock_on(Session(database:, connection:), reason)
-  }
-  database.with_locked_connection(settings, run)
-  |> locked_result
+  database.with_locked_connection(settings, remove_lock(reason, database, _))
+  |> get_locked_result
 }
 
 /// Checks the folder of `settings` against the database. It finds every
@@ -264,7 +256,7 @@ pub fn validate_migrations(
   database: Database(connection),
   settings: Settings,
 ) -> Result(Validation, Error(MigrateError)) {
-  check_migrations(database, settings)
+  run_file_validation(database, settings)
 }
 
 /// Writes a new migration file in the folder of `settings`, named with
@@ -295,10 +287,10 @@ pub fn create_migration(
   settings: Settings,
   name name: String,
 ) -> Result(String, Error(MigrateError)) {
-  create_file(settings, name, system_time())
+  save_new_migration(settings, name, system_time())
 }
 
-fn locked_result(
+fn get_locked_result(
   locked: Result(Result(value, Error(MigrateError)), LockedConnectionFailure),
 ) -> Result(value, Error(MigrateError)) {
   case locked {

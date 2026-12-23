@@ -4,11 +4,11 @@ import dream_migrate/error.{
   AppliedRowsShareTimestamp, BlockedByFailedRun, DatabaseFault, NotFailed,
   OutOfOrder, PlanFault,
 }
-import dream_migrate/migration.{apply_migrations, repair_migration}
+import dream_migrate/migration.{apply_migrations, run_repair}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{Applied, Ran, Report, SharedTimestamp, Up}
 import dream_migrate/settings.{
-  allow_out_of_order, folder, lock_timeout_milliseconds, settings,
+  folder, set_lock_timeout_milliseconds, set_out_of_order_allowed, settings,
 }
 import dream_test/matchers.{
   be_equal, be_error, be_ok, be_some, contain_string, or_fail_with, should,
@@ -43,11 +43,6 @@ const outcomes_sql = "SELECT outcome FROM _migration_history ORDER BY id"
 
 const applied_sql = "SELECT name::text FROM _migrations ORDER BY createdAt"
 
-fn settled_sql(id: Int) -> String {
-  "SELECT outcome || ' ' || settled_by_next_run::text FROM _migration_history WHERE id = "
-  <> to_string(id)
-}
-
 const tables_sql =
   "SELECT tablename::text FROM pg_tables WHERE tablename LIKE 'widget%' ORDER BY tablename"
 
@@ -56,8 +51,6 @@ pub fn tests() -> TestSuite {
     group("pending migrations", [
       it("applies every pending migration in order", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = migrate(config, "test/fixtures/sample_migrations")
 
@@ -150,8 +143,6 @@ pub fn tests() -> TestSuite {
     group("a migration that fails inside a transaction", [
       it("gives what the database said", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = migrate(config, "test/fixtures/runs/failing")
 
@@ -231,8 +222,6 @@ pub fn tests() -> TestSuite {
     group("a migration that fails outside a transaction", [
       it("gives what the database said", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = migrate(config, "test/fixtures/runs/failing_index")
 
@@ -271,8 +260,6 @@ pub fn tests() -> TestSuite {
       }),
       it("says when its SQL was applied but not recorded", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = migrate(config, "test/fixtures/runs/not_recorded")
 
@@ -435,8 +422,6 @@ pub fn tests() -> TestSuite {
     group("two statements that must each run alone", [
       it("tells to put each statement in its own file", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = migrate(config, "test/fixtures/runs/two_indexes")
 
@@ -534,7 +519,7 @@ pub fn tests() -> TestSuite {
             SecondApply(
               settings: settings()
                 |> folder("test/fixtures/runs/order_both")
-                |> lock_timeout_milliseconds(200),
+                |> set_lock_timeout_milliseconds(200),
               results:,
             )
           let _first =
@@ -566,7 +551,7 @@ pub fn tests() -> TestSuite {
           SecondApply(
             settings: settings()
               |> folder("test/fixtures/runs/order_both")
-              |> lock_timeout_milliseconds(200),
+              |> set_lock_timeout_milliseconds(200),
             results: new_subject(),
           )
         let _first =
@@ -591,7 +576,7 @@ pub fn tests() -> TestSuite {
           SecondApply(
             settings: settings()
               |> folder("test/fixtures/runs/order_both")
-              |> lock_timeout_milliseconds(200),
+              |> set_lock_timeout_milliseconds(200),
             results: new_subject(),
           )
         let _first =
@@ -721,7 +706,7 @@ pub fn tests() -> TestSuite {
 
         // Act
         let repaired =
-          repair_migration(
+          run_repair(
             postgres(config),
             settings(),
             migration: "20260101090000-create_widgets",
@@ -833,8 +818,6 @@ pub fn tests() -> TestSuite {
         "rolls back a repeatable file that fails, and gives what the database said",
         fn() {
           use config <- with_test_database()
-          // Arrange
-
           // Act
           let report = migrate(config, "test/fixtures/runs/repeatable_failing")
 
@@ -935,7 +918,7 @@ pub fn tests() -> TestSuite {
             postgres(config),
             settings()
               |> folder("test/fixtures/runs/order_both")
-              |> allow_out_of_order,
+              |> set_out_of_order_allowed,
           )
 
         // Assert
@@ -963,7 +946,7 @@ pub fn tests() -> TestSuite {
             postgres(config),
             settings()
               |> folder("test/fixtures/runs/order_both")
-              |> allow_out_of_order,
+              |> set_out_of_order_allowed,
           )
 
         // Act
@@ -983,8 +966,6 @@ pub fn tests() -> TestSuite {
       }),
       it("records an in-order migration without the mark", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let _first = migrate(config, "test/fixtures/runs/order_both")
         let rows =
@@ -1091,4 +1072,9 @@ pub fn tests() -> TestSuite {
       }),
     ]),
   ])
+}
+
+fn settled_sql(id: Int) -> String {
+  "SELECT outcome || ' ' || settled_by_next_run::text FROM _migration_history WHERE id = "
+  <> to_string(id)
 }

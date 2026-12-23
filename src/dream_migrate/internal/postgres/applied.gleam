@@ -5,7 +5,7 @@ import dream_migrate/error.{type DatabaseFailure}
 import dream_migrate/internal/postgres/failure.{
   postgres_error_to_database_failure,
 }
-import dream_migrate/internal/postgres/table.{table_exists}
+import dream_migrate/internal/postgres/table.{load_table_presence}
 import dream_postgres/codec.{text, timestamp}
 import dream_postgres/pool.{type Connection}
 import dream_postgres/query.{all, query}
@@ -15,17 +15,17 @@ import gleam/result.{map_error, try}
 /// The applied migrations, oldest first, and in the order that they were
 /// applied when they share a timestamp. A database with no `_migrations`
 /// table yet has none.
-pub fn read_applied(
+pub fn load_applied(
   connection: Connection,
 ) -> Result(List(AppliedMigration), DatabaseFailure) {
-  use exists <- try(table_exists("_migrations", connection))
+  use exists <- try(load_table_presence("_migrations", connection))
   case exists {
-    True -> read_applied_rows(connection)
+    True -> load_applied_rows(connection)
     False -> Ok([])
   }
 }
 
-fn read_applied_rows(
+fn load_applied_rows(
   connection: Connection,
 ) -> Result(List(AppliedMigration), DatabaseFailure) {
   query(

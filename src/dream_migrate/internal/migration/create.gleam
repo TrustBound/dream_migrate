@@ -8,7 +8,7 @@ import dream_migrate/error.{
 }
 import dream_migrate/internal/error/messages.{migrate_error_to_error}
 import dream_migrate/internal/migration/folder.{is_name}
-import dream_migrate/internal/migration/plan.{timestamp_digits}
+import dream_migrate/internal/migration/plan.{get_timestamp_digits}
 import dream_migrate/settings.{type Settings}
 import gleam/bool.{guard}
 import gleam/option.{Some}
@@ -28,7 +28,7 @@ const new_file_text =
 /// Writes a new migration file named `name` with the timestamp
 /// `created_at` in the folder of `settings`, and gives its path. It never
 /// overwrites a file.
-pub fn create_file(
+pub fn save_new_migration(
   settings: Settings,
   name: String,
   created_at: Timestamp,
@@ -36,31 +36,31 @@ pub fn create_file(
   let path =
     settings.folder
     <> "/"
-    <> timestamp_digits(created_at)
+    <> get_timestamp_digits(created_at)
     <> "-"
     <> name
     <> ".sql"
-  write_named_file(path, name)
+  save_named_file(path, name)
   |> map_error(migrate_error_to_error)
 }
 
-fn write_named_file(
-  path: String,
-  name: String,
-) -> Result(String, MigrateError) {
-  use <- guard(!is_name(name), Error(folder_error(path, BadMigrationName)))
-  write_new_file(path, new_file_text)
-  |> map_error(not_written(path, _))
+fn save_named_file(path: String, name: String) -> Result(String, MigrateError) {
+  use <- guard(
+    !is_name(name),
+    Error(create_folder_error(path, BadMigrationName)),
+  )
+  save_new_file(path, new_file_text)
+  |> map_error(handle_write_failure(path, _))
   |> replace(path)
 }
 
-fn not_written(path: String, reason: String) -> MigrateError {
-  folder_error(path, FileNotWritten(reason:))
+fn handle_write_failure(path: String, reason: String) -> MigrateError {
+  create_folder_error(path, FileNotWritten(reason:))
 }
 
-fn folder_error(path: String, reason: FolderReason) -> MigrateError {
+fn create_folder_error(path: String, reason: FolderReason) -> MigrateError {
   MigrateError(path: Some(path), reason: FolderFault(reason))
 }
 
 @external(erlang, "dream_migrate_folder_ffi", "write_new_file")
-fn write_new_file(path: String, text: String) -> Result(Nil, String)
+fn save_new_file(path: String, text: String) -> Result(Nil, String)

@@ -3,14 +3,14 @@
 //// down row. Repeatable files are never reverted.
 
 import dream_errors.{type Error}
-import dream_migrate/database.{DeleteApplied}
+import dream_migrate/database.{type Database, DeleteApplied}
 import dream_migrate/error.{type MigrateError}
 import dream_migrate/internal/migration/folder.{type Migration}
 import dream_migrate/internal/migration/plan.{
-  NothingToRevert, RevertMigration, plan_down,
+  NothingToRevert, RevertMigration, build_down_plan,
 }
 import dream_migrate/internal/migration/run.{
-  type Attempt, type Session, Attempt, prepare_run, run_attempt,
+  type Attempt, Attempt, Session, apply_attempt, init_run,
 }
 import dream_migrate/report.{type Ran, type Report, Down, Report}
 import dream_migrate/settings.{type Settings}
@@ -19,12 +19,14 @@ import gleam/result.{map, try}
 
 /// Reverts the newest applied migration, on a locked connection. It
 /// reverts nothing when no migration is applied.
-pub fn revert_on(
-  session: Session(connection),
+pub fn apply_revert(
   settings: Settings,
+  database: Database(connection),
+  connection: connection,
 ) -> Result(Report, Error(MigrateError)) {
-  use state <- try(prepare_run(session, settings))
-  use down_plan <- try(plan_down(
+  let session = Session(database:, connection:)
+  use state <- try(init_run(session, settings))
+  use down_plan <- try(build_down_plan(
     state.folder,
     state.applied,
     state.history,
@@ -34,8 +36,8 @@ pub fn revert_on(
     NothingToRevert -> Ok(Report(ran: [], down_lock: None))
     RevertMigration(migration:, down:, accepted_changed_file:) ->
       revert_attempt(migration, down, accepted_changed_file)
-      |> run_attempt(session, _, migration.transaction)
-      |> map(report_of)
+      |> apply_attempt(session, _, migration.transaction)
+      |> map(create_report)
   }
 }
 
@@ -56,6 +58,6 @@ fn revert_attempt(
   )
 }
 
-fn report_of(ran: Ran) -> Report {
+fn create_report(ran: Ran) -> Report {
   Report(ran: [ran], down_lock: None)
 }

@@ -8,12 +8,7 @@ import dream_migrate/error.{
   Connecting, DatabaseFailure, InTransaction, NoTransaction, ReadingApplied,
   ReadingHistory, StartingPool, TakingLock, UpgradingTables, WritingHistory,
 }
-import dream_migrate/internal/error/messages.{
-  database_step_error, locked_connection_error, migrate_error_to_error,
-  shared_timestamps_error,
-}
-import dream_migrate/internal/migration/folder.{Folder, read_folder}
-import dream_migrate/internal/migration/plan.{plan_up}
+import dream_migrate/migration.{apply_migrations}
 import dream_migrate/report.{Failed, SharedTimestamp}
 import dream_migrate/settings.{folder, settings}
 import dream_test/matchers.{
@@ -25,9 +20,17 @@ import fixtures/failed_migration.{
   connection_refused, failed_migration, failed_migration_without_sql_state,
   not_recorded_migration,
 }
-import fixtures/plan_inputs.{
-  add_widget_color, applied_row, create_widgets, day_one, day_two, history_row,
+import fixtures/failures.{
+  run_conflict, run_connection_failure, run_database_failure,
+  run_failed_migration,
 }
+import fixtures/journal.{record_runs}
+import fixtures/observed_sql.{read_folder_runs}
+import fixtures/plan_inputs.{
+  Folder, add_widget_color, applied_row, create_widgets, day_one, day_two,
+  history_row,
+}
+import fixtures/sql_files.{write_files}
 import fixtures/unreadable_folder.{unreadable_folder}
 import gleam/option.{None, Some}
 import matchers/extract_database_failure.{extract_database_failure}
@@ -45,7 +48,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -61,7 +64,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -79,7 +82,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing_down"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -94,7 +97,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/same_timestamp"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -111,7 +114,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -126,7 +129,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -141,7 +144,7 @@ pub fn tests() -> TestSuite {
         let path = unreadable_folder()
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -158,7 +161,7 @@ pub fn tests() -> TestSuite {
         let error = failed_migration(InTransaction, "23505")
 
         // Act
-        let dream_error = migrate_error_to_error(error)
+        let dream_error = run_failed_migration(error)
 
         // Assert
         dream_error
@@ -168,11 +171,11 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected a failed error")
       }),
       it("gives what the database said", fn() {
-        // Arrange
+        // Act
         let error =
-          migrate_error_to_error(failed_migration(InTransaction, "23505"))
+          run_failed_migration(failed_migration(InTransaction, "23505"))
 
-        // Act and Assert
+        // Assert
         error
         |> should
         |> extract_database_failure()
@@ -192,7 +195,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -205,11 +208,11 @@ pub fn tests() -> TestSuite {
       it(
         "tells to split a file outside a transaction that holds more than one statement",
         fn() {
-          // Arrange
+          // Act
           let error =
-            migrate_error_to_error(failed_migration(NoTransaction, "25001"))
+            run_failed_migration(failed_migration(NoTransaction, "25001"))
 
-          // Act and Assert
+          // Assert
           error
           |> should
           |> extract_split_hint()
@@ -223,11 +226,11 @@ pub fn tests() -> TestSuite {
       it(
         "gives no split hint when the same failure happens inside a transaction",
         fn() {
-          // Arrange
+          // Act
           let error =
-            migrate_error_to_error(failed_migration(InTransaction, "25001"))
+            run_failed_migration(failed_migration(InTransaction, "25001"))
 
-          // Act and Assert
+          // Assert
           error
           |> should
           |> extract_split_hint()
@@ -238,11 +241,11 @@ pub fn tests() -> TestSuite {
       it(
         "gives no split hint for another failure of a file outside a transaction",
         fn() {
-          // Arrange
+          // Act
           let error =
-            migrate_error_to_error(failed_migration(NoTransaction, "23505"))
+            run_failed_migration(failed_migration(NoTransaction, "23505"))
 
-          // Act and Assert
+          // Assert
           error
           |> should
           |> extract_split_hint()
@@ -251,10 +254,10 @@ pub fn tests() -> TestSuite {
         },
       ),
       it("gives no split hint when the database sent no SQLSTATE", fn() {
-        // Arrange
-        let error = migrate_error_to_error(failed_migration_without_sql_state())
+        // Act
+        let error = run_failed_migration(failed_migration_without_sql_state())
 
-        // Act and Assert
+        // Assert
         error
         |> should
         |> extract_split_hint()
@@ -266,7 +269,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -277,11 +280,11 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected no split hint")
       }),
       it("names no line for a migration that the database refused", fn() {
-        // Arrange
+        // Act
         let error =
-          migrate_error_to_error(failed_migration(NoTransaction, "25001"))
+          run_failed_migration(failed_migration(NoTransaction, "25001"))
 
-        // Act and Assert
+        // Assert
         error
         |> should
         |> extract_line_number()
@@ -299,7 +302,7 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let error = shared_timestamps_error(rows)
+        let error = run_conflict(rows)
 
         // Assert
         error
@@ -322,7 +325,7 @@ pub fn tests() -> TestSuite {
           ]
 
           // Act
-          let error = shared_timestamps_error(rows)
+          let error = run_conflict(rows)
 
           // Assert
           error
@@ -345,7 +348,7 @@ pub fn tests() -> TestSuite {
           ]
 
           // Act
-          let error = shared_timestamps_error(rows)
+          let error = run_conflict(rows)
 
           // Assert
           error
@@ -359,14 +362,14 @@ pub fn tests() -> TestSuite {
         // Arrange
         let applied = [applied_row(create_widgets())]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(migrations: [add_widget_color()], repeatables: []),
-            applied,
-            [],
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs(applied, []).database, options)
 
         // Assert
         up_plan
@@ -380,14 +383,14 @@ pub fn tests() -> TestSuite {
         // Arrange
         let applied = [applied_row(create_widgets())]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(migrations: [add_widget_color()], repeatables: []),
-            applied,
-            [],
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs(applied, []).database, options)
 
         // Assert
         up_plan
@@ -395,7 +398,10 @@ pub fn tests() -> TestSuite {
         |> be_error()
         |> extract_message()
         |> be_equal(
-          "priv/migrations/20260101090000-create_widgets.sql: 20260101090000-create_widgets was applied, but its file is missing from priv/migrations. Restore it from git",
+          options.folder
+          <> "/20260101090000-create_widgets.sql: 20260101090000-create_widgets was applied, but its file is missing from "
+          <> options.folder
+          <> ". Restore it from git",
         )
         |> or_fail_with("Expected the missing file message")
       }),
@@ -410,17 +416,17 @@ pub fn tests() -> TestSuite {
           ),
         ]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(
               migrations: [create_widgets(), add_widget_color()],
               repeatables: [],
             ),
-            [],
-            history,
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs([], history).database, options)
 
         // Assert
         up_plan
@@ -441,17 +447,17 @@ pub fn tests() -> TestSuite {
           ),
         ]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(
               migrations: [create_widgets(), add_widget_color()],
               repeatables: [],
             ),
-            [],
-            history,
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs([], history).database, options)
 
         // Assert
         up_plan
@@ -474,17 +480,17 @@ pub fn tests() -> TestSuite {
           ),
         ]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(
               migrations: [create_widgets(), add_widget_color()],
               repeatables: [],
             ),
-            [],
-            history,
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs([], history).database, options)
 
         // Assert
         up_plan
@@ -503,17 +509,17 @@ pub fn tests() -> TestSuite {
           ),
         ]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(
               migrations: [create_widgets(), add_widget_color()],
               repeatables: [],
             ),
-            applied,
-            [],
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs(applied, []).database, options)
 
         // Assert
         up_plan
@@ -532,17 +538,17 @@ pub fn tests() -> TestSuite {
           ),
         ]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(
               migrations: [create_widgets(), add_widget_color()],
               repeatables: [],
             ),
-            applied,
-            [],
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs(applied, []).database, options)
 
         // Assert
         up_plan
@@ -550,7 +556,8 @@ pub fn tests() -> TestSuite {
         |> be_error()
         |> extract_message()
         |> be_equal(
-          "priv/migrations/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 1111111111111111111111111111111111111111111111111111111111111111). Restore the file from git, or revert the migration with changed files accepted",
+          options.folder
+          <> "/20260101090000-create_widgets.sql: changed after it was applied (applied sha256 9999999999999999999999999999999999999999999999999999999999999999, file now 261d1ad5a886f2c76acf5cfcf874c893ea0af0377b67c32a26dc9806f0d67e35). Restore the file from git, or revert the migration with changed files accepted",
         )
         |> or_fail_with("Expected the changed file message")
       }),
@@ -558,17 +565,17 @@ pub fn tests() -> TestSuite {
         // Arrange
         let applied = [applied_row(add_widget_color())]
 
-        // Act
-        let up_plan =
-          plan_up(
+        let options =
+          write_files(
             Folder(
               migrations: [create_widgets(), add_widget_color()],
               repeatables: [],
             ),
-            applied,
-            [],
             settings(),
           )
+        // Act
+        let up_plan =
+          apply_migrations(record_runs(applied, []).database, options)
 
         // Assert
         up_plan
@@ -584,17 +591,17 @@ pub fn tests() -> TestSuite {
           // Arrange
           let applied = [applied_row(add_widget_color())]
 
-          // Act
-          let up_plan =
-            plan_up(
+          let options =
+            write_files(
               Folder(
                 migrations: [create_widgets(), add_widget_color()],
                 repeatables: [],
               ),
-              applied,
-              [],
               settings(),
             )
+          // Act
+          let up_plan =
+            apply_migrations(record_runs(applied, []).database, options)
 
           // Assert
           up_plan
@@ -602,7 +609,8 @@ pub fn tests() -> TestSuite {
           |> be_error()
           |> extract_message()
           |> be_equal(
-            "priv/migrations/20260101090000-create_widgets.sql: is older than the newest applied migration, 20260102090000-add_widget_color. Give it a new timestamp, or allow out of order",
+            options.folder
+            <> "/20260101090000-create_widgets.sql: is older than the newest applied migration, 20260102090000-add_widget_color. Give it a new timestamp, or allow out of order",
           )
           |> or_fail_with("Expected the out of order message")
         },
@@ -612,7 +620,7 @@ pub fn tests() -> TestSuite {
         let error = not_recorded_migration()
 
         // Act
-        let dream_error = migrate_error_to_error(error)
+        let dream_error = run_failed_migration(error)
 
         // Assert
         dream_error
@@ -628,14 +636,14 @@ pub fn tests() -> TestSuite {
           let error = not_recorded_migration()
 
           // Act
-          let dream_error = migrate_error_to_error(error)
+          let dream_error = run_failed_migration(error)
 
           // Assert
           dream_error
           |> should
           |> extract_message()
           |> be_equal(
-            "priv/migrations/20260103090000-index_widget_color.sql: the SQL was applied, but it was not recorded: connection refused. Check the database before you repair this migration",
+            "test/fixtures/failures/outside/20260103090000-index_widget_color.sql: the SQL was applied, but it was not recorded: connection refused. Check the database before you repair this migration",
           )
           |> or_fail_with("Expected the not recorded message")
         },
@@ -645,7 +653,7 @@ pub fn tests() -> TestSuite {
         let error = not_recorded_migration()
 
         // Act
-        let dream_error = migrate_error_to_error(error)
+        let dream_error = run_failed_migration(error)
 
         // Assert
         dream_error
@@ -660,7 +668,7 @@ pub fn tests() -> TestSuite {
         let failure = ConnectFailed(connection_refused())
 
         // Act
-        let error = locked_connection_error(failure)
+        let error = run_connection_failure(failure)
 
         // Assert
         error
@@ -674,7 +682,7 @@ pub fn tests() -> TestSuite {
         let failure = ConfigInvalid(connection_refused())
 
         // Act
-        let error = locked_connection_error(failure)
+        let error = run_connection_failure(failure)
 
         // Assert
         error
@@ -688,7 +696,7 @@ pub fn tests() -> TestSuite {
         let step = StartingPool
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -702,7 +710,7 @@ pub fn tests() -> TestSuite {
         let failure = LockTimedOut(connection_refused())
 
         // Act
-        let error = locked_connection_error(failure)
+        let error = run_connection_failure(failure)
 
         // Assert
         error
@@ -716,7 +724,7 @@ pub fn tests() -> TestSuite {
         let failure = ConnectFailed(connection_refused())
 
         // Act
-        let error = locked_connection_error(failure)
+        let error = run_connection_failure(failure)
 
         // Assert
         error
@@ -731,7 +739,7 @@ pub fn tests() -> TestSuite {
         let failure = ConnectFailed(connection_refused())
 
         // Act
-        let error = locked_connection_error(failure)
+        let error = run_connection_failure(failure)
 
         // Assert
         error
@@ -745,7 +753,7 @@ pub fn tests() -> TestSuite {
         let step = WritingHistory
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -759,7 +767,7 @@ pub fn tests() -> TestSuite {
         let step = Connecting
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -773,7 +781,7 @@ pub fn tests() -> TestSuite {
         let step = TakingLock
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -791,7 +799,7 @@ pub fn tests() -> TestSuite {
         let step = UpgradingTables
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -809,7 +817,7 @@ pub fn tests() -> TestSuite {
         let step = ReadingApplied
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -823,7 +831,7 @@ pub fn tests() -> TestSuite {
         let step = ReadingHistory
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -837,7 +845,7 @@ pub fn tests() -> TestSuite {
         let step = WritingHistory
 
         // Act
-        let error = database_step_error(step, connection_refused())
+        let error = run_database_failure(step, connection_refused())
 
         // Assert
         error
@@ -853,7 +861,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_without_up_marker"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -872,7 +880,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_unknown_marker"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -891,7 +899,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/broken_file"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -910,7 +918,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_empty_up"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -929,7 +937,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_empty_down"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -948,7 +956,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_without_end_marker"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -967,7 +975,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/file_with_text_after_end"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -986,7 +994,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1005,7 +1013,7 @@ pub fn tests() -> TestSuite {
         let path = unreadable_folder()
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1024,7 +1032,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/not_text"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1043,7 +1051,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/name_with_capitals"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1062,7 +1070,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_bad_name"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1081,7 +1089,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/unexpected_folder"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1100,7 +1108,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/same_timestamp"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1119,7 +1127,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_same_number"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1136,14 +1144,14 @@ pub fn tests() -> TestSuite {
         let error = failed_migration(NoTransaction, "25001")
 
         // Act
-        let dream_error = migrate_error_to_error(error)
+        let dream_error = run_failed_migration(error)
 
         // Assert
         dream_error
         |> should
         |> extract_message()
         |> be_equal(
-          "priv/migrations/20260103090000-index_widget_color.sql: the database refused the migration: ERROR 25001: CREATE INDEX CONCURRENTLY cannot run inside a transaction block",
+          "test/fixtures/failures/outside/20260103090000-index_widget_color.sql: the database refused the migration: ERROR 25001: CREATE INDEX CONCURRENTLY cannot run inside a transaction block",
         )
         |> or_fail_with("Expected the database's own description")
       }),
@@ -1152,7 +1160,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/missing_down"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1171,7 +1179,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_with_down"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found
@@ -1190,7 +1198,7 @@ pub fn tests() -> TestSuite {
         let path = "test/fixtures/folders/repeatable_without_transaction"
 
         // Act
-        let found = read_folder(settings() |> folder(path))
+        let found = read_folder_runs(settings() |> folder(path))
 
         // Assert
         found

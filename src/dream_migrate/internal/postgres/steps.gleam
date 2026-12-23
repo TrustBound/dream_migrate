@@ -15,7 +15,7 @@ import dream_postgres/error.{type PostgresError} as _
 import dream_postgres/pool.{type Connection}
 import dream_postgres/query.{affected, parameter, query, run_sql}
 import dream_postgres/transaction.{
-  keep_both_errors, run_transaction, transaction,
+  create_rollback_failure, run_transaction, transaction,
 }
 import gleam/function.{identity}
 import gleam/result.{map_error, replace, try}
@@ -23,52 +23,52 @@ import gleam/result.{map_error, replace, try}
 /// Runs the SQL and its bookkeeping in one transaction. On a failure the
 /// transaction rolls back, and nothing of it is applied.
 pub fn run_in_transaction(
-  connection: Connection,
   step: Step,
+  connection: Connection,
 ) -> Result(Nil, DatabaseFailure) {
-  in_transaction(connection, run_step(_, step))
+  run_transaction_body(connection, run: run_step(step, _))
   |> map_error(postgres_error_to_database_failure)
 }
 
 /// Runs the SQL outside a transaction, then its bookkeeping and the close
 /// of its history row as applied, in one transaction.
 pub fn run_without_transaction(
-  connection: Connection,
   step: Step,
+  connection: Connection,
 ) -> Result(Nil, StepFailure) {
   use Nil <- try(
     run_sql(step.sql, connection)
-    |> map_error(section_failed),
+    |> map_error(handle_section_failure),
   )
-  in_transaction(connection, record_applied(_, step))
-  |> map_error(bookkeeping_failed)
+  run_transaction_body(connection, run: store_applied_step(step, _))
+  |> map_error(handle_bookkeeping_failure)
 }
 
-fn in_transaction(
+fn run_transaction_body(
   connection: Connection,
-  body: fn(Connection) -> Result(Nil, Error(PostgresError)),
+  run body: fn(Connection) -> Result(Nil, Error(PostgresError)),
 ) -> Result(Nil, Error(PostgresError)) {
   transaction(
     connection,
     database: identity,
-    rollback_also_failed: keep_both_errors,
+    rollback_also_failed: create_rollback_failure,
   )
   |> run_transaction(body)
 }
 
 fn run_step(
-  connection: Connection,
   step: Step,
+  connection: Connection,
 ) -> Result(Nil, Error(PostgresError)) {
   use Nil <- try(run_sql(step.sql, connection))
-  keep_books(connection, step.bookkeeping)
+  apply_bookkeeping(step.bookkeeping, connection)
 }
 
-fn record_applied(
-  connection: Connection,
+fn store_applied_step(
   step: Step,
+  connection: Connection,
 ) -> Result(Nil, Error(PostgresError)) {
-  use Nil <- try(keep_books(connection, step.bookkeeping))
+  use Nil <- try(apply_bookkeeping(step.bookkeeping, connection))
   query(
     "UPDATE _migration_history SET outcome = 'applied', finished_at = now() WHERE id = $1",
   )
@@ -77,9 +77,9 @@ fn record_applied(
   |> replace(Nil)
 }
 
-fn keep_books(
-  connection: Connection,
+fn apply_bookkeeping(
   bookkeeping: Bookkeeping,
+  connection: Connection,
 ) -> Result(Nil, Error(PostgresError)) {
   case bookkeeping {
     InsertApplied(name:, sha256:, created_at:) ->
@@ -100,10 +100,10 @@ fn keep_books(
   }
 }
 
-fn section_failed(error: Error(PostgresError)) -> StepFailure {
+fn handle_section_failure(error: Error(PostgresError)) -> StepFailure {
   SectionFailed(postgres_error_to_database_failure(error))
 }
 
-fn bookkeeping_failed(error: Error(PostgresError)) -> StepFailure {
+fn handle_bookkeeping_failure(error: Error(PostgresError)) -> StepFailure {
   BookkeepingFailed(postgres_error_to_database_failure(error))
 }

@@ -30,7 +30,7 @@
 import dream_migrate/migration.{apply_migrations}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{folder, settings}
-import dream_test/vm.{type VmError, type VmOutcome, timeout_ms}
+import dream_test/vm.{type VmError, type VmOutcome, new, run, timeout_ms}
 import fixtures/test_database.{server_config}
 
 /// The folder whose one migration waits 30 seconds outside a transaction.
@@ -52,7 +52,7 @@ pub fn apply_waiting_migration(database_name: String) -> Nil {
 pub fn kill_run_during_migration(
   database_name: String,
 ) -> Result(VmOutcome, VmError) {
-  vm.new()
+  new()
   |> timeout_ms(2000)
-  |> vm.run(main: apply_waiting_migration, input: database_name)
+  |> run(main: apply_waiting_migration, input: database_name)
 }

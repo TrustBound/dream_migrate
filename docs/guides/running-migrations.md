@@ -54,7 +54,7 @@ import dream_migrate/cli.{run_command_line}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, settings}
 import dream_postgres/config.{
-  NoTimeout, database, default_config, query_timeout, user,
+  NoTimeout, database, default_config, set_query_timeout, user,
 }
 
 /// The migration module of an app, `src/app/migrate.gleam`. Run it with
@@ -64,7 +64,7 @@ pub fn main() -> Nil {
     default_config()
     |> database("app")
     |> user("migrator")
-    |> query_timeout(NoTimeout)
+    |> set_query_timeout(NoTimeout)
     |> postgres
   run_command_line(
     settings() |> command("gleam run -m app/migrate --"),
@@ -80,7 +80,7 @@ Add the host, the password and the rest of your connection to the config, as for
 - `query_timeout(NoTimeout)`. Dream Postgres stops a query after 5 seconds by default, and a migration that builds an index or changes a large table can take longer. With `NoTimeout`, the client waits as long as the server runs the query.
 - `command("gleam run -m app/migrate --")`. The hints of the command line put this in front of the command to run next, so each hint is a line that you can copy.
 
-The other settings start from `settings()`: the folder `priv/migrations`, a lock timeout of 60 seconds, no statement timeout, and every on/off setting off. Change them with the setters in a pipe, for example `lock_timeout_milliseconds(10_000)` or `statement_timeout_milliseconds(900_000)`. Dream Migrate sets both timeouts on its connection before it takes the migration lock.
+The other settings start from `settings()`: the folder `priv/migrations`, a lock timeout of 60 seconds, no statement timeout, and every on/off setting off. Change them with the setters in a pipe, for example `set_lock_timeout_milliseconds(10_000)` or `set_statement_timeout_milliseconds(900_000)`. Dream Migrate sets both timeouts on its connection before it takes the migration lock.
 
 ## Step 2: Write your first migration
 
@@ -109,7 +109,7 @@ A migration file has three marker lines:
 - `--- migration:down`, then the SQL that reverts it.
 - `--- migration:end`, which closes the file. Only blank lines may follow it.
 
-Every migration file needs a down section. If your app never reverts, turn on `allow_missing_down`, and such a migration cannot be reverted.
+Every migration file needs a down section. If your app never reverts, turn on `set_missing_down_allowed`, and such a migration cannot be reverted.
 
 ## Step 3: Apply the migrations
 

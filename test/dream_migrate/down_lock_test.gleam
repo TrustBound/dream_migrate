@@ -1,12 +1,12 @@
 //// Tests for the down lock of a PostgreSQL database: locking it, the
 //// refusal of down while it is locked, and unlocking it.
 
-import dream_migrate/migration.{lock_down, revert_migration, unlock_down}
+import dream_migrate/migration.{remove_down_lock, run_revert, set_down_lock}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/report.{
   Applied, Down, LockDown, Ran, Report, UnlockDown, Up,
 }
-import dream_migrate/settings.{allow_locked_down, folder, settings}
+import dream_migrate/settings.{folder, set_locked_down_allowed, settings}
 import dream_test/matchers.{
   be_equal, be_error, be_ok, contain_string, or_fail_with, should,
 }
@@ -68,7 +68,7 @@ pub fn tests() -> TestSuite {
       it("locks down without a reason", fn() {
         use config <- with_test_database()
         // Arrange
-        let _locked = lock_down(postgres(config), settings(), reason: None)
+        let _locked = set_down_lock(postgres(config), settings(), reason: None)
 
         // Act
         let reasons = read_texts(config, lock_reason_sql)
@@ -237,12 +237,12 @@ pub fn tests() -> TestSuite {
         let allowing_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> allow_locked_down
+          |> set_locked_down_allowed
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         let _locked = lock_production(config)
 
         // Act
-        let report = revert_migration(postgres(config), allowing_settings)
+        let report = run_revert(postgres(config), allowing_settings)
 
         // Assert
         report
@@ -266,10 +266,10 @@ pub fn tests() -> TestSuite {
         let allowing_settings =
           settings()
           |> folder("test/fixtures/runs/order_both")
-          |> allow_locked_down
+          |> set_locked_down_allowed
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         let _locked = lock_production(config)
-        let _allowed = revert_migration(postgres(config), allowing_settings)
+        let _allowed = run_revert(postgres(config), allowing_settings)
 
         // Act
         let report = revert(config, "test/fixtures/runs/order_both")
@@ -321,8 +321,6 @@ pub fn tests() -> TestSuite {
       }),
       it("says nothing changed when down was not locked", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let report = unlock_staging_copy(config)
 
@@ -354,7 +352,8 @@ pub fn tests() -> TestSuite {
         // Arrange
         let _applied = migrate(config, "test/fixtures/runs/order_both")
         let _locked = lock_production(config)
-        let _unlocked = unlock_down(postgres(config), settings(), reason: None)
+        let _unlocked =
+          remove_down_lock(postgres(config), settings(), reason: None)
 
         // Act
         let reasons = read_texts(config, unlock_reason_sql)

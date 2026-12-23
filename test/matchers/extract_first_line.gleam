@@ -1,7 +1,7 @@
-import dream_migrate/internal/cli/results.{type Printed}
 import dream_test/types.{
   type MatchResult, AssertionFailure, MatchFailed, MatchOk,
 }
+import fixtures/terminal.{type Printed}
 import gleam/option.{None}
 
 /// The first stdout line of a command, for a line that holds a time.

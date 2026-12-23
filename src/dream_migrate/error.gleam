@@ -33,6 +33,7 @@ import gleam/time/timestamp.{type Timestamp}
 
 /// Everything that is known about a failure of Dream Migrate.
 pub type MigrateError {
+  /// Keep the typed reason and the file path when one is known.
   MigrateError(
     /// The path of the migration file, or of the migration folder, that the
     /// failure belongs to. `None` for a failure of the database that
@@ -55,6 +56,7 @@ pub type Transaction {
 /// What the database said about a statement that it refused. A database
 /// module of Dream Migrate fills it from the error of its driver.
 pub type DatabaseFailure {
+  /// Retain the database message and the diagnostic fields it supplied.
   DatabaseFailure(
     /// The SQLSTATE code, for example `"25001"`, if the database sent one.
     sql_state: Option(String),
@@ -219,6 +221,13 @@ pub type DatabaseReason {
   AppliedRowsShareTimestamp(rows: List(SharedTimestamp))
 }
 
+/// The SQLSTATE that PostgreSQL gives a statement that cannot run inside a
+/// transaction block, `active_sql_transaction`.
+const active_sql_transaction = "25001"
+
+const split_hint_text =
+  "This file runs outside a transaction and holds more than one statement. Put each statement in its own file."
+
 /// The path of the migration file, or of the migration folder, that the
 /// error belongs to. `None` for an error that has no cause.
 ///
@@ -243,11 +252,7 @@ pub type DatabaseReason {
 /// ```
 pub fn get_migration_path(error: Error(MigrateError)) -> Option(String) {
   get_cause(error)
-  |> error_path
-}
-
-fn error_path(error: MigrateError) -> Option(String) {
-  error.path
+  |> get_error_path
 }
 
 /// The line of the migration file where the fault is, counted from 1, for
@@ -274,27 +279,7 @@ fn error_path(error: MigrateError) -> Option(String) {
 /// ```
 pub fn get_line_number(error: Error(MigrateError)) -> Option(Int) {
   get_cause(error)
-  |> reason_line
-}
-
-fn reason_line(error: MigrateError) -> Option(Int) {
-  case error.reason {
-    FileFault(reason) -> file_reason_line(reason)
-    FolderFault(..) | PlanFault(..) | DatabaseFault(..) -> None
-  }
-}
-
-fn file_reason_line(reason: FileReason) -> Option(Int) {
-  case reason {
-    MissingUpMarker(line:)
-    | UnknownMarker(line:, ..)
-    | MarkerOutOfPlace(line:, ..)
-    | EmptyUpSection(line:)
-    | EmptyDownSection(line:)
-    | MissingEndMarker(line:)
-    | TextAfterEndMarker(line:) -> Some(line)
-    MissingDownSection -> None
-  }
+  |> format_reason_line
 }
 
 /// What the database said, for a migration or a step of a run that the
@@ -323,31 +308,8 @@ pub fn get_database_failure(
   error: Error(MigrateError),
 ) -> Option(DatabaseFailure) {
   get_cause(error)
-  |> reason_failure
+  |> get_reason_failure
 }
-
-fn reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
-  case error.reason {
-    DatabaseFault(reason) -> database_reason_failure(reason)
-    FileFault(..) | FolderFault(..) | PlanFault(..) -> None
-  }
-}
-
-fn database_reason_failure(reason: DatabaseReason) -> Option(DatabaseFailure) {
-  case reason {
-    MigrationFailed(failure:, ..)
-    | MigrationNotRecorded(failure:)
-    | DatabaseStepFailed(failure:, ..) -> Some(failure)
-    AppliedRowsShareTimestamp(..) -> None
-  }
-}
-
-/// The SQLSTATE that PostgreSQL gives a statement that cannot run inside a
-/// transaction block, `active_sql_transaction`.
-const active_sql_transaction = "25001"
-
-const split_hint_text =
-  "This file runs outside a transaction and holds more than one statement. Put each statement in its own file."
 
 /// What to do about a migration that runs outside a transaction and holds
 /// more than one statement. The database runs such a file as one
@@ -372,7 +334,7 @@ const split_hint_text =
 /// }
 /// ```
 pub fn split_hint(error: Error(MigrateError)) -> Option(String) {
-  case database_failure_of(error) {
+  case get_database_failure_details(error) {
     Some(#(NoTransaction, DatabaseFailure(sql_state: Some(sql_state), ..)))
       if sql_state == active_sql_transaction
     -> Some(split_hint_text)
@@ -380,14 +342,56 @@ pub fn split_hint(error: Error(MigrateError)) -> Option(String) {
   }
 }
 
-fn database_failure_of(
+fn get_error_path(error: MigrateError) -> Option(String) {
+  error.path
+}
+
+fn format_reason_line(error: MigrateError) -> Option(Int) {
+  case error.reason {
+    FileFault(reason) -> format_file_reason_line(reason)
+    FolderFault(..) | PlanFault(..) | DatabaseFault(..) -> None
+  }
+}
+
+fn format_file_reason_line(reason: FileReason) -> Option(Int) {
+  case reason {
+    MissingUpMarker(line:)
+    | UnknownMarker(line:, ..)
+    | MarkerOutOfPlace(line:, ..)
+    | EmptyUpSection(line:)
+    | EmptyDownSection(line:)
+    | MissingEndMarker(line:)
+    | TextAfterEndMarker(line:) -> Some(line)
+    MissingDownSection -> None
+  }
+}
+
+fn get_reason_failure(error: MigrateError) -> Option(DatabaseFailure) {
+  case error.reason {
+    DatabaseFault(reason) -> create_database_reason_failure(reason)
+    FileFault(..) | FolderFault(..) | PlanFault(..) -> None
+  }
+}
+
+fn create_database_reason_failure(
+  reason: DatabaseReason,
+) -> Option(DatabaseFailure) {
+  case reason {
+    MigrationFailed(failure:, ..)
+    | MigrationNotRecorded(failure:)
+    | DatabaseStepFailed(failure:, ..) -> Some(failure)
+    AppliedRowsShareTimestamp(..) -> None
+  }
+}
+
+fn get_database_failure_details(
   error: Error(MigrateError),
 ) -> Option(#(Transaction, DatabaseFailure)) {
   get_cause(error)
-  |> reason_transaction_failure
+  |> get_transaction_failure
 }
 
-fn reason_transaction_failure(
+fn get_transaction_failure(
   error: MigrateError,
 ) -> Option(#(Transaction, DatabaseFailure)) {
   case error.reason {

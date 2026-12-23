@@ -6,6 +6,7 @@ import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, folder, settings}
 import dream_test/vm.{
   type VmError, type VmOutcome, arguments, directory, environment, format_error,
+  new, run,
 }
 import fixtures/test_database.{server_config}
 import gleam/result.{map_error}
@@ -50,9 +51,9 @@ pub fn run_guide_in_new_beam(
   command: List(String),
   command_line_run: CommandLineRun,
 ) -> Result(VmOutcome, String) {
-  vm.new()
+  new()
   |> arguments(command)
-  |> vm.run(main: guide_command_line_main, input: command_line_run)
+  |> run(main: guide_command_line_main, input: command_line_run)
   |> map_error(format_error)
 }
 
@@ -61,9 +62,9 @@ pub fn run_guide_in_new_beam(
 pub fn run_app_migrate_in_new_beam(
   command: List(String),
 ) -> Result(VmOutcome, String) {
-  vm.new()
+  new()
   |> arguments(command)
-  |> vm.run(main: run_app_migrate, input: Nil)
+  |> run(main: run_app_migrate, input: Nil)
   |> map_error(format_error)
 }
 
@@ -77,9 +78,9 @@ pub fn run_in_new_beam(
   command: List(String),
   command_line_run: CommandLineRun,
 ) -> Result(VmOutcome, String) {
-  vm.new()
+  new()
   |> arguments(command)
-  |> vm.run(main: command_line_main, input: command_line_run)
+  |> run(main: command_line_main, input: command_line_run)
   |> map_error(format_error)
 }
 
@@ -87,9 +88,9 @@ pub fn run_in_new_beam(
 pub fn run_app_main_in_new_beam(
   command: List(String),
 ) -> Result(VmOutcome, String) {
-  vm.new()
+  new()
   |> arguments(command)
-  |> vm.run(main: run_app_main, input: Nil)
+  |> run(main: run_app_main, input: Nil)
   |> map_error(format_error)
 }
 
@@ -109,11 +110,11 @@ pub fn run_other_language_in_new_beam(
   command: List(String),
   variables: List(#(String, String)),
 ) -> Result(VmOutcome, VmError) {
-  vm.new()
+  new()
   |> arguments(command)
   |> environment(variables)
   |> directory(other_language_folder)
-  |> vm.run(main: run_other_language_migrate, input: Nil)
+  |> run(main: run_other_language_migrate, input: Nil)
 }
 
 /// Runs the command line as the guide sets it up, with `command`, in a new
@@ -124,10 +125,10 @@ pub fn run_guide_in_project(
   database_name: String,
   project_folder: String,
 ) -> Result(VmOutcome, String) {
-  vm.new()
+  new()
   |> arguments(command)
   |> directory(project_folder)
-  |> vm.run(
+  |> run(
     main: guide_command_line_main,
     input: CommandLineRun(database_name:, folder: "priv/migrations"),
   )

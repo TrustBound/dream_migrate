@@ -77,7 +77,7 @@ import dream_errors.{get_message}
 import dream_migrate/cli.{run_command_line}
 import dream_migrate/postgres.{postgres}
 import dream_migrate/settings.{command, folder, settings}
-import dream_postgres/config.{type Config, NoTimeout, query_timeout}
+import dream_postgres/config.{type Config, NoTimeout, set_query_timeout}
 import dream_postgres/url.{parse_database_url}
 import gleam/io.{println_error}
 import gleam/result.{map, map_error, try}
@@ -102,7 +102,7 @@ fn database_config() -> Result(Config, String) {
   use database_url <- try(get_required("DATABASE_URL") |> map_error(describe))
   parse_database_url(database_url)
   |> map_error(get_message)
-  |> map(query_timeout(_, NoTimeout))
+  |> map(set_query_timeout(_, NoTimeout))
 }
 
 fn fail(problem: String) -> Nil {

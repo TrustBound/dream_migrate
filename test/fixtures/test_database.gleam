@@ -3,7 +3,7 @@
 
 import dream_postgres/config.{
   type Config, TimeoutAfter, TlsOff, database, default_config, host, password,
-  pool_size, port, query_timeout, tls, user,
+  port, set_pool_size, set_query_timeout, tls, user,
 }
 import dream_postgres/pool.{start_pool, stop_pool}
 import dream_postgres/query.{run_sql}
@@ -34,7 +34,7 @@ pub fn server_config(name: String) -> Config {
   |> user("dream")
   |> password("dream")
   |> database(name)
-  |> pool_size(2)
+  |> set_pool_size(2)
   |> tls(TlsOff)
 }
 
@@ -55,8 +55,8 @@ pub fn out_of_range_port_config() -> Config {
 /// which is below 1, so the pool never starts.
 pub fn zero_query_timeout_config() -> Config {
   server_config("dream_test")
-  |> query_timeout(TimeoutAfter(milliseconds: 0))
+  |> set_query_timeout(TimeoutAfter(milliseconds: 0))
 }
 
 @external(erlang, "dream_migrate_fixture_ffi", "unique_database_name")
-fn unique_database_name() -> String
+pub fn unique_database_name() -> String

@@ -1,9 +1,10 @@
 //// Tests for the settings of Dream Migrate.
 
 import dream_migrate/settings.{
-  Settings, accept_changed_files, allow_locked_down, allow_missing_down,
-  allow_out_of_order, command, folder, lock_timeout_milliseconds, settings,
-  statement_timeout_milliseconds,
+  Settings, command, folder, set_changed_files_accepted,
+  set_lock_timeout_milliseconds, set_locked_down_allowed,
+  set_missing_down_allowed, set_out_of_order_allowed,
+  set_statement_timeout_milliseconds, settings,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
@@ -77,7 +78,7 @@ pub fn tests() -> TestSuite {
       }),
       it("waits for a lock only as long as you say", fn() {
         // Act
-        let changed = settings() |> lock_timeout_milliseconds(5000)
+        let changed = settings() |> set_lock_timeout_milliseconds(5000)
 
         // Assert
         changed
@@ -96,7 +97,7 @@ pub fn tests() -> TestSuite {
       }),
       it("stops a long statement after the time you say", fn() {
         // Act
-        let changed = settings() |> statement_timeout_milliseconds(900_000)
+        let changed = settings() |> set_statement_timeout_milliseconds(900_000)
 
         // Assert
         changed
@@ -117,7 +118,7 @@ pub fn tests() -> TestSuite {
       }),
       it("lets an older migration run after newer ones", fn() {
         // Act
-        let changed = settings() |> allow_out_of_order
+        let changed = settings() |> set_out_of_order_allowed
 
         // Assert
         changed
@@ -136,7 +137,7 @@ pub fn tests() -> TestSuite {
       }),
       it("lets down revert a migration whose file changed", fn() {
         // Act
-        let changed = settings() |> accept_changed_files
+        let changed = settings() |> set_changed_files_accepted
 
         // Assert
         changed
@@ -155,7 +156,7 @@ pub fn tests() -> TestSuite {
       }),
       it("lets down run on a locked database", fn() {
         // Act
-        let changed = settings() |> allow_locked_down
+        let changed = settings() |> set_locked_down_allowed
 
         // Assert
         changed
@@ -174,7 +175,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads migrations that have no down section", fn() {
         // Act
-        let changed = settings() |> allow_missing_down
+        let changed = settings() |> set_missing_down_allowed
 
         // Assert
         changed

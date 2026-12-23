@@ -52,34 +52,34 @@ fn refuse_read(_connection: Nil) -> Result(a, DatabaseFailure) {
 }
 
 fn refuse_start(
-  _connection: Nil,
   _run: NewRun,
+  _connection: Nil,
 ) -> Result(Int, DatabaseFailure) {
   Error(division_by_zero())
 }
 
 fn refuse_lock_row(
-  _connection: Nil,
   _action: Action,
   _reason: Option(String),
+  _connection: Nil,
 ) -> Result(LockRow, DatabaseFailure) {
   Error(division_by_zero())
 }
 
 fn refuse_finish(
-  _connection: Nil,
   _end: RunEnd,
+  _connection: Nil,
 ) -> Result(Nil, DatabaseFailure) {
   Error(division_by_zero())
 }
 
-fn refuse_step(_connection: Nil, _step: Step) -> Result(Nil, DatabaseFailure) {
+fn refuse_step(_step: Step, _connection: Nil) -> Result(Nil, DatabaseFailure) {
   Error(division_by_zero())
 }
 
 fn refuse_step_outside(
-  _connection: Nil,
   _step: Step,
+  _connection: Nil,
 ) -> Result(Nil, StepFailure) {
   Error(SectionFailed(division_by_zero()))
 }

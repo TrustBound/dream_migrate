@@ -1,8 +1,8 @@
 //// Tests for the status of the migrations.
 
 import dream_migrate/database.{AppliedMigration, HistoryRow}
-import dream_migrate/report
-import dream_migrate/settings.{allow_missing_down, folder, settings}
+import dream_migrate/report.{LockDown, RolledBack, UnlockDown}
+import dream_migrate/settings.{folder, set_missing_down_allowed, settings}
 import dream_migrate/status.{
   Applied, Changed, Entry, Failed, Locked, Migration, Missing, NeverLocked,
   Pending, Removed, Repeatable, Status, Unlocked, get_status,
@@ -177,7 +177,7 @@ pub fn tests() -> TestSuite {
       it("says a migration with no down section cannot be reverted", fn() {
         // Arrange
         let folder_settings =
-          settings() |> folder(without_down_folder) |> allow_missing_down
+          settings() |> folder(without_down_folder) |> set_missing_down_allowed
 
         // Act
         let found = get_status(fake_database([], []), folder_settings)
@@ -411,7 +411,7 @@ pub fn tests() -> TestSuite {
           HistoryRow(
             ..history_row(),
             migration: Some("repeatable/1_widget_kinds"),
-            outcome: report.RolledBack,
+            outcome: RolledBack,
           ),
         ]
 
@@ -450,7 +450,7 @@ pub fn tests() -> TestSuite {
         let history = [
           HistoryRow(
             ..history_row(),
-            action: report.LockDown,
+            action: LockDown,
             migration: None,
             started_at: day_one(),
             reason: Some("production"),
@@ -476,16 +476,11 @@ pub fn tests() -> TestSuite {
         // Arrange
         let folder_settings = settings() |> folder(empty_folder)
         let history = [
-          HistoryRow(
-            ..history_row(),
-            id: 1,
-            action: report.LockDown,
-            migration: None,
-          ),
+          HistoryRow(..history_row(), id: 1, action: LockDown, migration: None),
           HistoryRow(
             ..history_row(),
             id: 2,
-            action: report.UnlockDown,
+            action: UnlockDown,
             migration: None,
             done_by: "dara",
             started_at: day_two(),
@@ -512,8 +507,6 @@ pub fn tests() -> TestSuite {
     group("the status of a database", [
       it("lists every migration of a new database as pending", fn() {
         use config <- with_test_database()
-        // Arrange
-
         // Act
         let found = status(config, "test/fixtures/runs/order_both")
 

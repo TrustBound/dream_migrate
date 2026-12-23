@@ -7,7 +7,8 @@
 //// import dream_migrate/database.{type Database}
 //// import dream_migrate/postgres.{postgres}
 //// import dream_postgres/config.{
-////   NoTimeout, database, default_config, host, password, port, query_timeout, user,
+////   NoTimeout, database, default_config, host, password, port, set_query_timeout,
+////   user,
 //// }
 //// import dream_postgres/pool.{type Connection}
 ////
@@ -20,7 +21,7 @@
 ////   |> database("app")
 ////   |> user("migrator")
 ////   |> password(migrator_password)
-////   |> query_timeout(NoTimeout)
+////   |> set_query_timeout(NoTimeout)
 ////   |> postgres
 //// }
 //// ```
@@ -31,15 +32,15 @@ import dream_migrate/database.{
   type CheckedFacts, type CheckedFailure, type Database, AppliedReadFailed,
   CheckedFacts, Database, HistoryReadFailed,
 }
-import dream_migrate/internal/postgres/applied.{read_applied}
+import dream_migrate/internal/postgres/applied.{load_applied}
 import dream_migrate/internal/postgres/history.{
-  finish_run, read_history, start_run, write_lock_row,
+  load_history, save_lock_row, start_run, stop_run,
 }
-import dream_migrate/internal/postgres/lock.{with_locked_connection}
+import dream_migrate/internal/postgres/lock.{run_with_locked_connection}
 import dream_migrate/internal/postgres/steps.{
   run_in_transaction, run_without_transaction,
 }
-import dream_migrate/internal/postgres/tables.{upgrade_tables}
+import dream_migrate/internal/postgres/tables.{apply_table_upgrades}
 import dream_postgres/config.{type Config}
 import dream_postgres/pool.{type Connection}
 
@@ -54,7 +55,8 @@ import dream_postgres/pool.{type Connection}
 /// import dream_migrate/database.{type Database}
 /// import dream_migrate/postgres.{postgres}
 /// import dream_postgres/config.{
-///   NoTimeout, database, default_config, host, password, port, query_timeout, user,
+///   NoTimeout, database, default_config, host, password, port, set_query_timeout,
+///   user,
 /// }
 /// import dream_postgres/pool.{type Connection}
 ///
@@ -67,33 +69,33 @@ import dream_postgres/pool.{type Connection}
 ///   |> database("app")
 ///   |> user("migrator")
 ///   |> password(migrator_password)
-///   |> query_timeout(NoTimeout)
+///   |> set_query_timeout(NoTimeout)
 ///   |> postgres
 /// }
 /// ```
 pub fn postgres(config: Config) -> Database(Connection) {
   Database(
     with_locked_connection: fn(settings, next) {
-      with_locked_connection(config, settings, next)
+      run_with_locked_connection(config, settings, next)
     },
     read_checked: fn(settings) {
-      with_locked_connection(config, settings, read_checked_facts)
+      run_with_locked_connection(config, settings, load_checked_facts)
     },
-    upgrade_tables:,
-    read_applied:,
-    read_history:,
+    upgrade_tables: apply_table_upgrades,
+    read_applied: load_applied,
+    read_history: load_history,
     start_run:,
-    write_lock_row:,
-    finish_run:,
+    write_lock_row: save_lock_row,
+    finish_run: stop_run,
     run_in_transaction:,
     run_without_transaction:,
   )
 }
 
-fn read_checked_facts(
+fn load_checked_facts(
   connection: Connection,
 ) -> Result(CheckedFacts, CheckedFailure) {
-  use applied <- try(read_applied(connection) |> map_error(AppliedReadFailed))
-  use history <- try(read_history(connection) |> map_error(HistoryReadFailed))
+  use applied <- try(load_applied(connection) |> map_error(AppliedReadFailed))
+  use history <- try(load_history(connection) |> map_error(HistoryReadFailed))
   Ok(CheckedFacts(applied:, history:))
 }

@@ -1,10 +1,8 @@
 import dream_migrate/error.{type FileReason}
-import dream_migrate/internal/migration/file.{
-  type MigrationFile, parse_migration_file,
-}
 import dream_test/types.{
   type MatchResult, AssertionFailure, CustomMatcherFailure, MatchFailed, MatchOk,
 }
+import fixtures/observed_sql.{type MigrationFile, read_file_steps}
 import gleam/list.{try_map}
 import gleam/option.{Some}
 import gleam/result.{map_error}
@@ -34,7 +32,7 @@ fn parse_named_file(
   file: #(String, String),
 ) -> Result(MigrationFile, #(String, FileReason)) {
   let #(name, text) = file
-  parse_migration_file(text)
+  read_file_steps(text)
   |> map_error(name_reason(name, _))
 }
 

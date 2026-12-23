@@ -5,6 +5,7 @@
 import dream_migrate/database.{type AppliedMigration, type HistoryRow}
 import dream_migrate/error.{InTransaction, NoTransaction}
 import dream_migrate/internal/migration/folder.{type Folder, type Migration}
+import dream_migrate/internal/migration/rows.{is_file_of}
 import dream_migrate/report.{
   type Outcome, Applied, Down, Failed, LockDown, Repair, RolledBack, UnlockDown,
   Up,
@@ -21,16 +22,17 @@ import gleam/string.{starts_with}
 ///   and is safe to run again;
 /// - a migration with no file, or any other row: failed, so a person
 ///   looks at it.
-pub fn settled_outcome(
+pub fn get_settled_outcome(
   row: HistoryRow,
   folder: Folder,
   applied: List(AppliedMigration),
 ) -> Outcome {
   case row.action, find_migration(folder, row.migration) {
-    Up, Ok(migration) -> up_outcome(migration, is_applied(migration, applied))
+    Up, Ok(migration) ->
+      get_up_outcome(migration, is_applied(migration, applied))
     Down, Ok(migration) ->
-      down_outcome(migration, is_applied(migration, applied))
-    Up, Error(Nil) | Down, Error(Nil) -> repeatable_or_unknown(row.migration)
+      get_down_outcome(migration, is_applied(migration, applied))
+    Up, Error(Nil) | Down, Error(Nil) -> get_unmatched_outcome(row.migration)
     Repair, _ | LockDown, _ | UnlockDown, _ -> Failed
   }
 }
@@ -47,14 +49,10 @@ fn has_name(migration: Migration, name: Option(String)) -> Bool {
 }
 
 fn is_applied(migration: Migration, applied: List(AppliedMigration)) -> Bool {
-  any(applied, is_row_of(_, migration))
+  any(applied, is_file_of(migration, _))
 }
 
-fn is_row_of(row: AppliedMigration, migration: Migration) -> Bool {
-  row.created_at == migration.created_at
-}
-
-fn up_outcome(migration: Migration, applied: Bool) -> Outcome {
+fn get_up_outcome(migration: Migration, applied: Bool) -> Outcome {
   case applied, migration.transaction {
     True, _ -> Applied
     False, InTransaction -> RolledBack
@@ -62,7 +60,7 @@ fn up_outcome(migration: Migration, applied: Bool) -> Outcome {
   }
 }
 
-fn down_outcome(migration: Migration, applied: Bool) -> Outcome {
+fn get_down_outcome(migration: Migration, applied: Bool) -> Outcome {
   case applied, migration.transaction {
     False, _ -> Applied
     True, InTransaction -> RolledBack
@@ -70,14 +68,14 @@ fn down_outcome(migration: Migration, applied: Bool) -> Outcome {
   }
 }
 
-fn repeatable_or_unknown(name: Option(String)) -> Outcome {
+fn get_unmatched_outcome(name: Option(String)) -> Outcome {
   case name {
-    Some(name) -> repeatable_outcome(starts_with(name, "repeatable/"))
+    Some(name) -> get_repeatable_outcome(starts_with(name, "repeatable/"))
     _ -> Failed
   }
 }
 
-fn repeatable_outcome(is_repeatable: Bool) -> Outcome {
+fn get_repeatable_outcome(is_repeatable: Bool) -> Outcome {
   case is_repeatable {
     True -> RolledBack
     False -> Failed

@@ -6,7 +6,9 @@ import dream_migrate/status.{
   Changed, Failed, Locked, Migration, Missing, NeverLocked, Pending, Removed,
   Repeatable, Unlocked,
 }
-import gleam/json.{type Json, array, bool, null, nullable, object, string}
+import gleam/json.{
+  type Json, array, bool, null, nullable, object, string, to_string,
+}
 import gleam/list.{flatten}
 import gleam/option.{type Option}
 import gleam/time/calendar.{utc_offset}
@@ -21,31 +23,38 @@ pub fn status_to_json(status: Status) -> String {
     #("blocked_by", nullable(status.blocked_by, string)),
     #("down", down_lock_json(status.down)),
   ])
-  |> json.to_string
+  |> to_string
+}
+
+/// A time as RFC 3339 in UTC, to the second, for example
+/// `2026-01-03T09:00:00Z`.
+pub fn format_time_text(time: Timestamp) -> String {
+  let #(seconds, _nanoseconds) = to_unix_seconds_and_nanoseconds(time)
+  to_rfc3339(from_unix_seconds(seconds), utc_offset)
 }
 
 fn entry_json(entry: Entry) -> Json {
   flatten([
     [
       #("name", string(entry.name)),
-      #("kind", string(kind_name(entry.kind))),
-      #("state", string(state_name(entry.state))),
+      #("kind", string(get_kind_name(entry.kind))),
+      #("state", string(get_state_name(entry.state))),
       #("applied_at", nullable(entry.applied_at, time_json)),
     ],
-    state_fields(entry.state),
+    get_state_fields(entry.state),
     [#("can_revert", bool(entry.can_revert))],
   ])
   |> object
 }
 
-fn kind_name(kind: Kind) -> String {
+fn get_kind_name(kind: Kind) -> String {
   case kind {
     Migration -> "migration"
     Repeatable -> "repeatable"
   }
 }
 
-fn state_name(state: State) -> String {
+fn get_state_name(state: State) -> String {
   case state {
     Applied -> "applied"
     Pending(..) -> "pending"
@@ -56,7 +65,7 @@ fn state_name(state: State) -> String {
   }
 }
 
-fn state_fields(state: State) -> List(#(String, Json)) {
+fn get_state_fields(state: State) -> List(#(String, Json)) {
   case state {
     Changed(applied_sha256:, file_sha256:) -> [
       #("applied_sha256", string(applied_sha256)),
@@ -96,12 +105,5 @@ fn lock_change_json(
 }
 
 fn time_json(time: Timestamp) -> Json {
-  string(time_text(time))
-}
-
-/// A time as RFC 3339 in UTC, to the second, for example
-/// `2026-01-03T09:00:00Z`.
-pub fn time_text(time: Timestamp) -> String {
-  let #(seconds, _nanoseconds) = to_unix_seconds_and_nanoseconds(time)
-  to_rfc3339(from_unix_seconds(seconds), utc_offset)
+  string(format_time_text(time))
 }

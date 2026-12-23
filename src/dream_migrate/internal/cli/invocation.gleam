@@ -3,7 +3,9 @@
 
 import dream_migrate/database.{type Database}
 import dream_migrate/internal/cli/arguments.{type Command, parse_arguments}
-import dream_migrate/internal/cli/messages.{argument_error_lines, error_lines}
+import dream_migrate/internal/cli/messages.{
+  format_argument_error_lines, format_error_lines,
+}
 import dream_migrate/internal/cli/results.{Printed, run_command}
 import dream_migrate/settings.{type Settings}
 
@@ -25,7 +27,7 @@ pub fn run_arguments(
     Error(error) ->
       Finished(
         stdout: [],
-        stderr: argument_error_lines(error, settings.command),
+        stderr: format_argument_error_lines(error, settings.command),
         exit_code: 1,
       )
   }
@@ -42,7 +44,7 @@ fn run_parsed(
     Error(error) ->
       Finished(
         stdout: [],
-        stderr: error_lines(error, command, settings.command),
+        stderr: format_error_lines(error, command, settings.command),
         exit_code: 1,
       )
   }

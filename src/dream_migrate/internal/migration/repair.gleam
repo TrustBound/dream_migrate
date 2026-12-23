@@ -3,7 +3,9 @@
 //// the failed row, and changes no other row.
 
 import dream_errors.{type Error}
-import dream_migrate/database.{type HistoryRow, type NewRun, NewRun}
+import dream_migrate/database.{
+  type Database, type HistoryRow, type NewRun, NewRun,
+}
 import dream_migrate/error.{
   type MigrateError, type PlanReason, AlreadyRepaired, MigrateError, NotFailed,
   PlanFault, WritingHistory,
@@ -11,27 +13,28 @@ import dream_migrate/error.{
 import dream_migrate/internal/error/messages.{
   database_step_error, migrate_error_to_error,
 }
-import dream_migrate/internal/migration/run.{type Session, read_history, upgrade}
-import dream_migrate/report.{
-  type Report, Applied, Down, Failed, Ran, Repair, Report, Up,
-}
+import dream_migrate/internal/migration/rows.{is_migration_action, repairs}
+import dream_migrate/internal/migration/run.{Session, load_history, upgrade}
+import dream_migrate/report.{type Report, Applied, Failed, Ran, Repair, Report}
 import gleam/list.{filter, find, last}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace, try}
 
 /// Writes the repair row of the newest failed up or down row of
 /// `migration`, on a locked connection.
-pub fn repair_on(
-  session: Session(connection),
+pub fn apply_repair(
   migration: String,
   reason: Option(String),
+  database: Database(connection),
+  connection: connection,
 ) -> Result(Report, Error(MigrateError)) {
+  let session = Session(database:, connection:)
   use Nil <- try(upgrade(session))
-  use history <- try(read_history(session))
+  use history <- try(load_history(session))
   use failed <- try(
-    repair_target(history, migration) |> map_error(migrate_error_to_error),
+    find_repair_target(history, migration) |> map_error(migrate_error_to_error),
   )
-  session.database.start_run(session.connection, repair_run(failed, reason))
+  session.database.start_run(repair_run(failed, reason), session.connection)
   |> map_error(database_step_error(WritingHistory, _))
   |> replace(Report(
     ran: [Ran(migration:, action: Repair, outcome: Applied)],
@@ -41,22 +44,22 @@ pub fn repair_on(
 
 /// The row that a repair of `migration` points at: its newest up or down
 /// row, when that row failed and has no repair yet.
-pub fn repair_target(
+pub fn find_repair_target(
   history: List(HistoryRow),
   migration: String,
 ) -> Result(HistoryRow, MigrateError) {
   case last(filter(history, is_run_of(_, migration))) {
     Ok(row) if row.outcome == Failed ->
-      refuse_repaired(row, #(migration, history))
-    _ -> Error(plan_error(NotFailed(migration:)))
+      validate_repair_status(row, #(migration, history))
+    Ok(_) | Error(Nil) -> Error(create_plan_error(NotFailed(migration:)))
   }
 }
 
 fn is_run_of(row: HistoryRow, migration: String) -> Bool {
-  row.migration == Some(migration) && { row.action == Up || row.action == Down }
+  row.migration == Some(migration) && is_migration_action(row)
 }
 
-fn refuse_repaired(
+fn validate_repair_status(
   failed: HistoryRow,
   named: #(String, List(HistoryRow)),
 ) -> Result(HistoryRow, MigrateError) {
@@ -64,7 +67,7 @@ fn refuse_repaired(
   case find(history, repairs(_, failed.id)) {
     Ok(repair) ->
       Error(
-        plan_error(AlreadyRepaired(
+        create_plan_error(AlreadyRepaired(
           migration:,
           repaired_by: repair.done_by,
           repaired_at: repair.started_at,
@@ -74,11 +77,7 @@ fn refuse_repaired(
   }
 }
 
-fn repairs(row: HistoryRow, failed_id: Int) -> Bool {
-  row.action == Repair && row.repairs == Some(failed_id)
-}
-
-fn plan_error(reason: PlanReason) -> MigrateError {
+fn create_plan_error(reason: PlanReason) -> MigrateError {
   MigrateError(path: None, reason: PlanFault(reason))
 }
 

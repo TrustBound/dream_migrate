@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
 - Run CI for pull requests to every branch.
+- Require `gleam_crypto` and `gleam_time` from 1.6.0, `gleam_json` from 3.0.2 and the development dependency `gleam_erlang` from 1.1.0. Allow 1.x of both development checkers. [Rangefinder](COMPATIBILITY.md) verified the eleven Hex minimums together with the existing Postgres revision.
+- Renamed migration operations and settings setters, and moved the connection to the end of five database callbacks. See the [pre-release migration guide](releases/release-1.0.0.md#migration-guide).
 
 ### Added
 - `dream_migrate/database`: the `Database(connection)` record that a

@@ -1,7 +1,8 @@
 import dream_migrate/database.{type Database}
 import dream_migrate/postgres.{postgres}
 import dream_postgres/config.{
-  NoTimeout, database, default_config, host, password, port, query_timeout, user,
+  NoTimeout, database, default_config, host, password, port, set_query_timeout,
+  user,
 }
 import dream_postgres/pool.{type Connection}
 
@@ -14,6 +15,6 @@ pub fn app_database(migrator_password: String) -> Database(Connection) {
   |> database("app")
   |> user("migrator")
   |> password(migrator_password)
-  |> query_timeout(NoTimeout)
+  |> set_query_timeout(NoTimeout)
   |> postgres
 }
