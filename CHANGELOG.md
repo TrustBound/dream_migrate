@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] - Unreleased
 
+### Changed
+
+- Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
+- Run CI for pull requests to every branch.
+
 ### Added
 - `dream_migrate/database`: the `Database(connection)` record that a
   database module fills, with its row and step types.
