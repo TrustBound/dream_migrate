@@ -2,6 +2,12 @@
 
 dream_migrate applies database migrations. A fault in it can leave a production database half changed, so every change comes with tests that show what it does. Open an issue before you add a function, a setting or a command, and say what it is for.
 
+## Check the release dependencies
+
+The release branch pins Dream Postgres 3 and the development checker, Dream Quality, to full Git commits. CI compares the Git sources in the root manifest and lock, then runs the complete Dream Standards checks. For a pull request, give the checker the metadata file with `--pull-request` and the destination with `--base`. A release branch as the source of a pull request into `main` does not authorize Git dependencies.
+
+Before merging into `main`, replace the pins with measured Hex ranges, refresh the lock and Rangefinder reports, and run the checks again.
+
 ## Run the tests
 
 1. Run `make db-up`. It starts the PostgreSQL 16 server of the tests at localhost:5436, with Docker.
