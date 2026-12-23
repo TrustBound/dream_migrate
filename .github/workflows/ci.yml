@@ -50,10 +50,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/packages
-          key: gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-${{ hashFiles('gleam.toml', 'manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-${{ hashFiles('gleam.toml', 'manifest.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-${{ hashFiles('gleam.toml', 'manifest.toml') }}-
-            gleam-packages-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-
+            gleam-packages-locked-${{ runner.os }}-gleam${{ env.GLEAM_VERSION }}-otp${{ env.OTP_VERSION }}-${{ hashFiles('gleam.toml', 'manifest.toml') }}-
+          # Partial downloads from another lock can shadow the requested sources.
 
       - name: Install Erlang and Gleam
         uses: erlef/setup-beam@v1
@@ -151,7 +151,7 @@ jobs:
           echo "color=$color" >> "$GITHUB_OUTPUT"
 
       - name: Save Gleam packages
-        if: always() && steps.gleam-packages.outputs.cache-primary-key != ''
+        if: success() && steps.gleam-packages.outputs.cache-primary-key != ''
         uses: actions/cache/save@v4
         with:
           path: build/packages
